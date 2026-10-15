@@ -4,6 +4,8 @@ name: DSH 版本监测
 #   北京 09:00 = UTC 01:00
 #   北京 15:00 = UTC 07:00
 #   北京 21:00 = UTC 13:00
+#
+# 说明：GitHub 的 cron 不保证准点，高峰期可能延迟几分钟到几十分钟，属官方行为。
 on:
   schedule:
     - cron: '0 1,7,13 * * *'
@@ -56,6 +58,9 @@ jobs:
           LATEST_STABLE: ${{ steps.check.outputs.latest_stable }}
           CHANGES: ${{ steps.check.outputs.changes }}
           RUN_OK: ${{ steps.check.outputs.run_ok }}
+          # 通知收件人：被 @ 与被 assign 都会触发邮件通知
+          # （机器人自己开的 Issue 默认不会给仓库主发邮件，必须显式 @ 或 assign）
+          NOTIFY_USER: user0319a
         run: |
           set -e
 
@@ -65,6 +70,8 @@ jobs:
           EXISTING=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number' || true)
 
           BODY=$(cat <<EOF
+          @$NOTIFY_USER 检测到 DSH 新版本，请查看。
+
           ## 检测到 DSH 版本变化
 
           **检测时间**：$(date -u '+%Y-%m-%d %H:%M UTC')
@@ -88,7 +95,7 @@ jobs:
 
           ### 下一步参考
 
-          - 官方更新日志：https://github.com/deepseek-ai/deepseek-harness/releases
+          - 查看官方更新日志：https://github.com/deepseek-ai/deepseek-harness/releases
           - 本机升级清单：\`04_系统故障排查记录\01_操作规范\升级执行清单-0.2.0rc2到0.2.1-20261013.md\`
 
           > 本 Issue 由 \`.github/workflows/dsh-version-check.yml\` 自动创建。
@@ -100,5 +107,5 @@ jobs:
             echo "已存在开启中的同标题 Issue #$EXISTING，追加评论"
             gh issue comment "$EXISTING" --body "$BODY"
           else
-            gh issue create --title "$TITLE" --body "$BODY"
+            gh issue create --title "$TITLE" --body "$BODY" --assignee "$NOTIFY_USER"
           fi

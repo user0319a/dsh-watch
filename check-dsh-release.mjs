@@ -1,111 +1,267 @@
-name: DSH 版本监测
+// DSH 官方版本检测（GitHub Actions 版）
+//
+// 与本地版 check-dsh-release.ps1 的区别：
+//   - 本地版触达 npm registry 用 `npm view`；云端无 npm CLI，直接请求 registry HTTP API
+//   - 状态存放在仓库根目录的 state.json，每次跑完由 workflow commit 回去
+//   - 有变化时向 GITHUB_OUTPUT 写 has_change=true，由 workflow 决定开 Issue
+//
+// 输入（环境变量）：
+//   GITHUB_OUTPUT  由 Actions 提供，用于传递输出
+//   DRY_RUN=1      只打印，不写 state.json（本地调试用）
 
-# 每天三次。GitHub 的 cron 用 UTC，北京时间减 8 小时：
-#   北京 09:00 = UTC 01:00
-#   北京 15:00 = UTC 07:00
-#   北京 21:00 = UTC 13:00
-#
-# 说明：GitHub 的 cron 不保证准点，高峰期可能延迟几分钟到几十分钟，属官方行为。
-on:
-  schedule:
-    - cron: '0 1,7,13 * * *'
-  workflow_dispatch:
+import { readFileSync, writeFileSync, appendFileSync, existsSync } from 'node:fs';
 
-permissions:
-  contents: write
-  issues: write
+const STATE_FILE = 'state.json';
+const UA = 'dsh-version-watch/1.0 (+https://github.com/user0319a/dsh-version-watch)';
 
-concurrency:
-  group: dsh-version-watch
-  cancel-in-progress: false
+// ---------- 工具 ----------
+function log(msg) {
+  console.log(msg);
+}
 
-jobs:
-  check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+function setOutput(key, value) {
+  const out = process.env.GITHUB_OUTPUT;
+  if (out) {
+    appendFileSync(out, `${key}=${value}\n`, 'utf8');
+  } else {
+    log(`[output] ${key}=${value}`);
+  }
+}
 
-    steps:
-      - name: 检出仓库
-        uses: actions/checkout@v4
+async function fetchJson(url, timeoutMs = 30000) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      headers: { 'User-Agent': UA, Accept: 'application/json' },
+      signal: ctl.signal,
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
-      - name: 设置 Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
+// ---------- 1. npm dist-tags ----------
+// 用 registry 的 /-/package/<name>/dist-tags 端点，返回 { latest, next, alpha, ... }
+let npmTags = null;
+let npmOk = false;
+try {
+  npmTags = await fetchJson('https://registry.npmjs.org/-/package/@deepseek-ai/dsh/dist-tags');
+  if (npmTags && npmTags.alpha) {
+    npmOk = true;
+    log('[npm] 可达');
+    for (const [k, v] of Object.entries(npmTags)) log(`  ${k} = ${v}`);
+  } else {
+    log('[npm] 异常: 返回内容无法解析出 dist-tags，本次不参与比对');
+  }
+} catch (e) {
+  log(`[npm] 失败: ${e.message}`);
+  log('[npm] 本次 npm 数据不可用，将不参与比对、不覆盖上次状态');
+}
 
-      - name: 运行版本检测
-        id: check
-        run: node check-dsh-release.mjs
+// ---------- 2. npm 版本列表 ----------
+// 注意：这个列表是【比 dist-tags 更早的信号】。
+// 官方发新版时先让包上线到 npm，之后才把 dist-tag 指过去。
+// 2026-10-15 实测：alpha.4 的包已上线，但 dist-tag 仍指 alpha.3。
+let npmVersions = [];
+let npmVerOk = false;
+try {
+  const packument = await fetchJson('https://registry.npmjs.org/@deepseek-ai/dsh');
+  if (packument && packument.versions) {
+    npmVersions = Object.keys(packument.versions);
+    if (npmVersions.length > 0) {
+      npmVerOk = true;
+      log(`[npm] 版本总数: ${npmVersions.length}  最新三个: ${npmVersions.slice(-3).join(', ')}`);
+    } else {
+      log('[npm] 版本列表为空，本次不参与比对');
+    }
+  } else {
+    log('[npm] 版本列表解析失败，本次不参与比对');
+  }
+} catch (e) {
+  log(`[npm] versions 获取失败: ${e.message}`);
+}
 
-      - name: 提交状态快照
-        run: |
-          set -e
-          git config user.name  "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git diff --quiet -- state.json; then
-            echo "state.json 无变化，跳过提交"
-          else
-            git add state.json
-            git commit -m "chore: 更新版本状态快照 ($(date -u '+%Y-%m-%d %H:%M UTC'))"
-            git push
-          fi
+// ---------- 3. GitHub releases ----------
+let ghLatestTag = null;
+let ghLatestAt = null;
+let ghReleaseCount = null;
+let ghOk = false;
+try {
+  const releases = await fetchJson(
+    'https://api.github.com/repos/deepseek-ai/deepseek-harness/releases?per_page=100'
+  );
+  if (Array.isArray(releases) && releases.length > 0) {
+    const sorted = [...releases].sort(
+      (a, b) => new Date(a.published_at) - new Date(b.published_at)
+    );
+    const latest = sorted[sorted.length - 1];
+    if (latest && latest.tag_name) {
+      ghOk = true;
+      ghLatestTag = latest.tag_name;
+      ghLatestAt = latest.published_at;
+      ghReleaseCount = releases.length;
+      log(`[gh] 可达，release 总数: ${releases.length}`);
+      log(`[gh] 最新: ${ghLatestTag}  发布于 ${ghLatestAt}`);
+    } else {
+      log('[gh] 异常: 无法解析出最新 tag，本次不参与比对');
+    }
+  } else {
+    log('[gh] 异常: 返回空列表，本次不参与比对');
+  }
+} catch (e) {
+  log(`[gh] 失败: ${e.message}`);
+  log('[gh] 本次 GitHub 数据不可用，将不参与比对、不覆盖上次状态');
+}
 
-      - name: 有新版本时开 Issue
-        if: steps.check.outputs.has_change == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          LATEST_ALPHA: ${{ steps.check.outputs.latest_alpha }}
-          LATEST_STABLE: ${{ steps.check.outputs.latest_stable }}
-          CHANGES: ${{ steps.check.outputs.changes }}
-          RUN_OK: ${{ steps.check.outputs.run_ok }}
-          # 通知收件人：被 @ 与被 assign 都会触发邮件通知
-          # （机器人自己开的 Issue 默认不会给仓库主发邮件，必须显式 @ 或 assign）
-          NOTIFY_USER: user0319a
-        run: |
-          set -e
+// ---------- 3b. GitHub master 最新提交 ----------
+// 这也是【release 之前的信号】：官方发版前会先合并 release-<版本> 分支到 master。
+let ghMasterSha = null;
+let ghMasterMsg = null;
+let ghMasterOk = false;
+try {
+  const commits = await fetchJson(
+    'https://api.github.com/repos/deepseek-ai/deepseek-harness/commits?sha=master&per_page=1'
+  );
+  if (Array.isArray(commits) && commits.length > 0) {
+    ghMasterSha = commits[0].sha.slice(0, 8);
+    ghMasterMsg = commits[0].commit.message.split('\n')[0];
+    ghMasterOk = true;
+    log(`[gh] master 最新提交: ${commits[0].commit.author.date}  ${ghMasterSha}  ${ghMasterMsg}`);
+  }
+} catch (e) {
+  log(`[gh] commits 失败: ${e.message}`);
+}
+// ---------- 4. 读取上次状态 ----------
+let prev = null;
+if (existsSync(STATE_FILE)) {
+  try {
+    prev = JSON.parse(readFileSync(STATE_FILE, 'utf8'));
+  } catch (e) {
+    log(`  读取上次状态失败: ${e.message}`);
+  }
+}
 
-          FINGERPRINT=$(printf '%s' "$CHANGES" | sha256sum | cut -c1-12)
-          TITLE="[DSH 新版本] $LATEST_ALPHA 已发布"
+// ---------- 5. 比对 ----------
+// 原则：某项数据本次不可用时不参与比对，也绝不用空值覆盖上次成功值
+const changes = [];
 
-          EXISTING=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number' || true)
+if (prev) {
+  log('');
+  log(`----- 与上次比对（上次: ${prev.checkedAt}）-----`);
 
-          BODY=$(cat <<EOF
-          @$NOTIFY_USER 检测到 DSH 新版本，请查看。
+  if (npmOk) {
+    for (const t of ['latest', 'alpha', 'next']) {
+      const oldV = prev.npmTags ? prev.npmTags[t] : undefined;
+      const newV = npmTags[t];
+      if (oldV !== newV) {
+        const m = `npm dist-tag [${t}]: ${oldV} -> ${newV}`;
+        log(`  * 变化: ${m}`);
+        changes.push(m);
+      }
+    }
+  } else {
+    log('  (npm 本次不可用，跳过 dist-tag 比对)');
+  }
 
-          ## 检测到 DSH 版本变化
+  if (ghOk) {
+    if (prev.ghLatestTag && prev.ghLatestTag !== ghLatestTag) {
+      const m = `GitHub release: ${prev.ghLatestTag} -> ${ghLatestTag}  (${ghLatestAt})`;
+      log(`  * 变化: ${m}`);
+      changes.push(m);
+    } else if (!prev.ghLatestTag) {
+      log('  (上次 gh 状态为空，本次仅记录基线，不报变化)');
+    }
+  } else {
+    log('  (GitHub 本次不可用，跳过 release 比对)');
+  }
 
-          **检测时间**：$(date -u '+%Y-%m-%d %H:%M UTC')
+  // ---- 新增判据：npm 版本列表出现新版本（早于 dist-tag） ----
+  // 2026-10-15 实测：官方发布了 alpha.4 的包，但 dist-tag 仍指 alpha.3，
+  // 只看 tag 会误判「无变化」。这里直接看版本列表。
+  if (npmVerOk && prev.npmVersionCount != null) {
+    const prevCount = Number(prev.npmVersionCount);
+    if (npmVersions.length > prevCount) {
+      const added = npmVersions.slice(prevCount);
+      const m = `npm 新版本发布: ${added.join(', ')}  (版本数 ${prevCount} -> ${npmVersions.length})`;
+      log(`  * 变化: ${m}`);
+      changes.push(m);
+    } else if (npmVersions.length < prevCount) {
+      log(`  (npm 版本数减少：${prevCount} -> ${npmVersions.length}，可能有版本被撤回，不报变化)`);
+    }
+  } else if (!npmVerOk) {
+    log('  (npm 版本列表本次不可用，跳过新版本比对)');
+  }
 
-          **变化内容**
+  // ---- 新增判据：GitHub master 出现 release 相关提交（早于建 release） ----
+  if (ghMasterOk && prev.ghMasterSha && prev.ghMasterSha !== ghMasterSha) {
+    if (/release[-/]/.test(ghMasterMsg || '')) {
+      const m = `GitHub master 出现发布提交: ${ghMasterMsg}  (${ghMasterSha})`;
+      log(`  * 变化: ${m}`);
+      changes.push(m);
+    } else {
+      log(`  (master 有新提交但非发布相关，忽略: ${ghMasterSha})`);
+    }
+  }
 
-          \`\`\`
-          $CHANGES
-          \`\`\`
+  if (changes.length === 0) log('  无变化');
+} else {
+  log('');
+  log('----- 首次运行，建立基线 -----');
+}
 
-          **当前版本**
+// ---------- 6. 保存状态 ----------
+const now = new Date();
+const state = {
+  checkedAt: now.toISOString(),
+  npmTags: npmOk ? npmTags : (prev ? prev.npmTags : null),
+  npmVersionCount: npmVerOk
+    ? npmVersions.length
+    : (prev ? prev.npmVersionCount : null),
+  npmLatest: npmVerOk
+    ? npmVersions[npmVersions.length - 1]
+    : (prev ? prev.npmLatest : null),
+  ghLatestTag: ghOk ? ghLatestTag : (prev ? prev.ghLatestTag : null),
+  ghLatestAt: ghOk ? ghLatestAt : (prev ? prev.ghLatestAt : null),
+  ghReleaseCount: ghOk
+    ? ghReleaseCount
+    : (prev ? prev.ghReleaseCount : null),
+  ghMasterSha: ghMasterOk
+    ? ghMasterSha
+    : (prev ? prev.ghMasterSha : null),
+  ghMasterMsg: ghMasterOk
+    ? ghMasterMsg
+    : (prev ? prev.ghMasterMsg : null),
+  lastRunOk:
+    npmOk && ghOk ? 'full' : npmOk || ghOk ? 'partial' : 'failed',
+};
 
-          | 通道 | 版本 |
-          |---|---|
-          | alpha | \`$LATEST_ALPHA\` |
-          | latest (稳定) | \`$LATEST_STABLE\` |
+const runOk = state.lastRunOk;
+log('');
+log(`[state] 本次数据完整性: ${runOk}`);
 
-          **数据完整性**：\`$RUN_OK\`
+if (process.env.DRY_RUN === '1') {
+  log('[state] DRY_RUN=1，不写 state.json');
+} else {
+  writeFileSync(STATE_FILE, JSON.stringify(state, null, 2) + '\n', 'utf8');
+}
 
-          ---
+// ---------- 7. 输出给 workflow ----------
+const latestAlpha = state.npmTags ? state.npmTags.alpha : null;
+const latestAny = state.npmTags ? state.npmTags.latest : null;
 
-          ### 下一步参考
+// 只在「检测到变化」且「本次数据完整」时才通知，避免网络故障造成误报
+const shouldNotify = changes.length > 0 && runOk === 'full';
 
-          - 查看官方更新日志：https://github.com/deepseek-ai/deepseek-harness/releases
-          - 本机升级清单：\`04_系统故障排查记录\01_操作规范\升级执行清单-0.2.0rc2到0.2.1-20261013.md\`
+setOutput('has_change', shouldNotify ? 'true' : 'false');
+setOutput('run_ok', runOk);
+setOutput('latest_alpha', latestAlpha || '');
+setOutput('latest_stable', latestAny || '');
+setOutput('changes', changes.join(' | ').replace(/\n/g, ' '));
 
-          > 本 Issue 由 \`.github/workflows/dsh-version-check.yml\` 自动创建。
-          > 指纹：\`$FINGERPRINT\`
-          EOF
-          )
-
-          if [ -n "$EXISTING" ] && [ "$EXISTING" != "null" ]; then
-            echo "已存在开启中的同标题 Issue #$EXISTING，追加评论"
-            gh issue comment "$EXISTING" --body "$BODY"
-          else
-            gh issue create --title "$TITLE" --body "$BODY" --assignee "$NOTIFY_USER"
-          fi
+log('');
+log(
+  `>>> 判定: changes=${changes.length}, runOk=${runOk}, 是否通知=${shouldNotify}`
+);

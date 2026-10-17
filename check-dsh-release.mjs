@@ -134,6 +134,7 @@ try {
 } catch (e) {
   log(`[gh] commits 失败: ${e.message}`);
 }
+
 // ---------- 4. 读取上次状态 ----------
 let prev = null;
 if (existsSync(STATE_FILE)) {
@@ -249,19 +250,70 @@ if (process.env.DRY_RUN === '1') {
 }
 
 // ---------- 7. 输出给 workflow ----------
+// ⚠️ 2026-10-17 修复：原先用 `npmTags.alpha` 作标题版本号，导致切到 next 通道时
+// （如 rc.1：alpha 仍停在 alpha.5、只有 next 变了）算出的标题仍是 alpha.5，
+// 于是新版本被「去重逻辑」判定为同一个 Issue 而追加评论 —— 不同版本挤进了同一个 Issue。
+// 现改为：从【本次变化内容】里提取版本号；提取不到才回退到各通道的最新值。
+
+/** 从变化文本中提取版本号，返回本次涉及的【最高】版本（semver 比较）。 */
+function pickVersionFromChanges(lines) {
+  const re = /\b(\d+\.\d+\.\d+(?:-[a-z]+\.\d+)?)\b/g;
+  const found = [];
+  for (const line of lines) {
+    // 「A -> B」形式：优先取箭头右侧的 B（目标版本）
+    const arrow = line.indexOf('->');
+    for (const m of line.matchAll(re)) {
+      if (arrow >= 0 && m.index < arrow) continue; // 箭头左侧的旧版本跳过
+      found.push(m[1]);
+    }
+  }
+  if (found.length === 0) return null;
+  // 用 semver 规则比较，取最高者（rc > alpha、数字大者优先）
+  const rank = (v) => {
+    const [core, pre] = v.split('-');
+    const [maj, min, pat] = core.split('.').map(Number);
+    // 预发布阶次：无预发布(正式) > rc > alpha
+    let preRank = 3;
+    let preNum = 0;
+    if (pre) {
+      const [name, num] = pre.split('.');
+      preRank = name === 'rc' ? 2 : name === 'alpha' ? 1 : 1.5;
+      preNum = Number(num) || 0;
+    }
+    return [maj, min, pat, preRank, preNum];
+  };
+  const cmp = (a, b) => {
+    const ra = rank(a), rb = rank(b);
+    for (let i = 0; i < ra.length; i++) {
+      if (ra[i] !== rb[i]) return ra[i] - rb[i];
+    }
+    return 0;
+  };
+  return found.reduce((best, v) => (cmp(v, best) > 0 ? v : best), found[0]);
+}
+
+const changeVersion = pickVersionFromChanges(changes);
 const latestAlpha = state.npmTags ? state.npmTags.alpha : null;
+const latestNext = state.npmTags ? state.npmTags.next : null;
 const latestAny = state.npmTags ? state.npmTags.latest : null;
+
+// 标题用的版本：优先本次变化涉及的版本，其次 next，最后 alpha
+const notifyVersion = changeVersion || latestNext || latestAlpha || latestAny || '未知版本';
 
 // 只在「检测到变化」且「本次数据完整」时才通知，避免网络故障造成误报
 const shouldNotify = changes.length > 0 && runOk === 'full';
 
 setOutput('has_change', shouldNotify ? 'true' : 'false');
 setOutput('run_ok', runOk);
+setOutput('notify_version', notifyVersion || '');
 setOutput('latest_alpha', latestAlpha || '');
+setOutput('latest_next', latestNext || '');
 setOutput('latest_stable', latestAny || '');
 setOutput('changes', changes.join(' | ').replace(/\n/g, ' '));
 
 log('');
+log(`[output] notify_version = ${notifyVersion}（来源：${changeVersion ? '本次变化' : '通道最新值'}）`);
 log(
   `>>> 判定: changes=${changes.length}, runOk=${runOk}, 是否通知=${shouldNotify}`
 );
+

@@ -6,15 +6,19 @@ name: DSH 版本监测
 #   北京 21:00 = UTC 13:00
 #
 # 说明：GitHub 的 cron 不保证准点，高峰期可能延迟几分钟到几十分钟，属官方行为。
+#       检测"官方是否发新版"不受影响。
 on:
   schedule:
     - cron: '0 1,7,13 * * *'
+  # 支持手动触发，便于第一时间验证
   workflow_dispatch:
 
+# 需要写仓库内容（提交 state.json）和开 Issue
 permissions:
   contents: write
   issues: write
 
+# 避免上一次没跑完就叠加下一次
 concurrency:
   group: dsh-version-watch
   cancel-in-progress: false
@@ -54,7 +58,12 @@ jobs:
         if: steps.check.outputs.has_change == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # ⚠️ 2026-10-17 修复：标题版本号改用 notify_version（= 本次变化涉及的版本），
+          # 不再用 latest_alpha。原因：rc.1 只切了 next 通道、alpha 仍停在 alpha.5，
+          # 用 alpha 作标题会让不同版本被判为同一个 Issue 而挤在一起。
+          NOTIFY_VERSION: ${{ steps.check.outputs.notify_version }}
           LATEST_ALPHA: ${{ steps.check.outputs.latest_alpha }}
+          LATEST_NEXT: ${{ steps.check.outputs.latest_next }}
           LATEST_STABLE: ${{ steps.check.outputs.latest_stable }}
           CHANGES: ${{ steps.check.outputs.changes }}
           RUN_OK: ${{ steps.check.outputs.run_ok }}
@@ -64,9 +73,11 @@ jobs:
         run: |
           set -e
 
+          # 用变化内容做去重指纹，避免同一变化重复开 Issue
           FINGERPRINT=$(printf '%s' "$CHANGES" | sha256sum | cut -c1-12)
-          TITLE="[DSH 新版本] $LATEST_ALPHA 已发布"
+          TITLE="[DSH 新版本] $NOTIFY_VERSION 已发布"
 
+          # 若已有同标题的未关闭 Issue，就追加评论而不新开
           EXISTING=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number' || true)
 
           BODY=$(cat <<EOF
@@ -75,6 +86,8 @@ jobs:
           ## 检测到 DSH 版本变化
 
           **检测时间**：$(date -u '+%Y-%m-%d %H:%M UTC')
+
+          **本次变化版本**：\`$NOTIFY_VERSION\`
 
           **变化内容**
 
@@ -87,6 +100,7 @@ jobs:
           | 通道 | 版本 |
           |---|---|
           | alpha | \`$LATEST_ALPHA\` |
+          | next | \`$LATEST_NEXT\` |
           | latest (稳定) | \`$LATEST_STABLE\` |
 
           **数据完整性**：\`$RUN_OK\`

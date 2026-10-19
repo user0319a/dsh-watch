@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-10-18T16:16:59.821Z",
+  "checkedAt": "2026-10-19T01:37:52.503Z",
   "npmTags": {
     "latest": "0.2.0-rc.2",
     "alpha": "0.2.1-alpha.5",
@@ -12,5 +12,5 @@
   "ghReleaseCount": 31,
   "ghMasterSha": "687f282e",
   "ghMasterMsg": "Merge pull request #6408 from deepseek-harness/worktree/release-dsh-0.2.1-rc.2",
-  "lastRunOk": "partial"
+  "lastRunOk": "full"
 }

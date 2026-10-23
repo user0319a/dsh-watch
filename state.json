@@ -1,12 +1,12 @@
 {
-  "checkedAt": "2026-10-23T05:37:28.946Z",
+  "checkedAt": "2026-10-23T10:56:54.982Z",
   "npmTags": {
-    "latest": "0.2.1-rc.2",
     "alpha": "0.2.1-alpha.5",
-    "next": "0.2.1-rc.2"
+    "next": "0.2.1-rc.3",
+    "latest": "0.2.1-rc.2"
   },
-  "npmVersionCount": 36,
-  "npmLatest": "0.2.1-rc.2",
+  "npmVersionCount": 37,
+  "npmLatest": "0.2.1-rc.3",
   "ghLatestTag": "dsh-v0.2.1-rc.2",
   "ghLatestAt": "2026-10-17T08:16:33Z",
   "ghReleaseCount": 31,

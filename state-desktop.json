@@ -1,0 +1,61 @@
+{
+  "checkedAt": "2026-10-23T12:29:54.554Z",
+  "feeds": {
+    "win": {
+      "version": "0.2.1-rc.2",
+      "releaseDate": "2026-10-17T09:22:23.750Z"
+    },
+    "mac": {
+      "version": "0.2.1-rc.2",
+      "releaseDate": "2026-10-17T09:57:19.892Z"
+    }
+  },
+  "installers": {
+    "win": {
+      "lastModified": "Sat, 17 Oct 2026 09:40:59 GMT",
+      "size": 289385456
+    },
+    "mac": {
+      "lastModified": "Sat, 17 Oct 2026 10:12:37 GMT",
+      "size": 264990950
+    }
+  },
+  "knownLimits": {
+    "count": 5,
+    "hash": "b23c3e567113",
+    "items": [
+      "账号登录尚未接入；登录按钮禁用。Windows 材质效果仍需平台验证。",
+      "发布签名、公证、更新托管和跨上一版本的已安装产物验证需要生产发布环境。",
+      "依赖的生命周期脚本遵循 pnpm 的构建权限；Desktop 不提供单独的审批对话框。",
+      "桌面壳与 CLI dsh 共享 `$DSH_HOME` 下的会话、设置、凭据、工作区和存储，但可执行包、插件激活和锁文件彼此隔离。",
+      "在 Electron win32-arm64 宿主上，未打包启动现在可以成功，但载荷仍为 x64：`packages/skill/tool-workspace-dependencies/src/index.ts` 的架构校验会把载荷记录的架构与宿主 `process.arch` 比较，因此 `load_workspace_dependencies` 工具仍可能拒绝 primary runtime。"
+    ]
+  },
+  "desktopNotes": {
+    "releaseCount": 7,
+    "hash": "edf62455efd6",
+    "recent": [
+      {
+        "tag": "dsh-v0.2.1-rc.1",
+        "count": 6
+      },
+      {
+        "tag": "dsh-v0.2.1-alpha.3",
+        "count": 3
+      },
+      {
+        "tag": "dsh-v0.2.1-alpha.2",
+        "count": 2
+      },
+      {
+        "tag": "dsh-v0.2.1-alpha.1",
+        "count": 1
+      },
+      {
+        "tag": "dsh-v0.2.0-rc.2",
+        "count": 3
+      }
+    ]
+  },
+  "lastRunOk": "full"
+}

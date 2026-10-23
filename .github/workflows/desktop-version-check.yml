@@ -1,0 +1,129 @@
+name: DSH 桌面版版本监测
+
+# 与 dsh-version-check.yml（内核版）的区别：
+#   内核版盯 npm registry + GitHub Release；
+#   桌面版【两条都不走】——没有独立 GitHub tag，也没发布到 npm。
+#   桌面版唯一的真实发布渠道是 CDN 更新清单，所以这里盯的是 download.deepseek.com。
+#
+# 每天三次，与内核版同一时刻。GitHub 的 cron 用 UTC，北京时间减 8 小时：
+#   北京 09:00 = UTC 01:00
+#   北京 15:00 = UTC 07:00
+#   北京 21:00 = UTC 13:00
+#
+# 说明：GitHub 的 cron 不保证准点，高峰期可能延迟几分钟到几十分钟，属官方行为。
+on:
+  schedule:
+    - cron: '0 1,7,13 * * *'
+  # 支持手动触发，便于第一时间验证
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+# 与内核版用不同的 concurrency group，两者可并行互不阻塞
+concurrency:
+  group: dsh-desktop-version-watch
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 设置 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 运行桌面版版本检测
+        id: check
+        run: node check-dsh-desktop.mjs
+
+      - name: 提交状态快照
+        run: |
+          set -e
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet -- state-desktop.json; then
+            echo "state-desktop.json 无变化，跳过提交"
+          else
+            git add state-desktop.json
+            git commit -m "chore: 更新桌面版状态快照 ($(date -u '+%Y-%m-%d %H:%M UTC'))"
+            git push
+          fi
+
+      - name: 有新版本时开 Issue
+        if: steps.check.outputs.has_change == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NOTIFY_VERSION: ${{ steps.check.outputs.notify_version }}
+          WIN_VERSION: ${{ steps.check.outputs.win_version }}
+          MAC_VERSION: ${{ steps.check.outputs.mac_version }}
+          WIN_DATE: ${{ steps.check.outputs.win_release_date }}
+          MAC_DATE: ${{ steps.check.outputs.mac_release_date }}
+          LIMITS_COUNT: ${{ steps.check.outputs.known_limits_count }}
+          CHANGES: ${{ steps.check.outputs.changes }}
+          RUN_OK: ${{ steps.check.outputs.run_ok }}
+          # 通知收件人：被 @ 与被 assign 都会触发邮件通知
+          NOTIFY_USER: user0319a
+        run: |
+          set -e
+
+          # 用变化内容做去重指纹
+          FINGERPRINT=$(printf '%s' "$CHANGES" | sha256sum | cut -c1-12)
+          TITLE="[DSH 桌面版] $NOTIFY_VERSION"
+
+          # 若已有同标题的未关闭 Issue，就追加评论而不新开
+          EXISTING=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number' || true)
+
+          BODY=$(cat <<EOF
+          @$NOTIFY_USER 检测到 DSH **桌面版**有变化，请查看。
+
+          ## 检测到桌面版更新
+
+          **检测时间**：$(date -u '+%Y-%m-%d %H:%M UTC')
+
+          **本次变化版本**：\`$NOTIFY_VERSION\`
+
+          **变化内容**
+
+          \`\`\`
+          $CHANGES
+          \`\`\`
+
+          **当前桌面版版本**
+
+          | 平台 | 版本 | releaseDate |
+          |---|---|---|
+          | Windows x64 | \`$WIN_VERSION\` | \`$WIN_DATE\` |
+          | macOS arm64 | \`$MAC_VERSION\` | \`$MAC_DATE\` |
+
+          **官方「已知限制」条目数**：\`$LIMITS_COUNT\`
+
+          **数据完整性**：\`$RUN_OK\`
+
+          ---
+
+          ### 下一步参考
+
+          - 官方下载页：https://www.deepseek.com/download/
+          - 桌面版更新清单（最准的版本源）：https://download.deepseek.com/dsh-desk/feeds/win-x64/nightly.yml
+          - 已知限制清单（官方自述没修完的项）：https://github.com/deepseek-ai/DeepSeek-Harness/blob/master/apps/desktop/README.zh.md
+          - 更新日志：https://github.com/deepseek-ai/DeepSeek-Harness/releases
+
+          > 本 Issue 由 \`.github/workflows/desktop-version-check.yml\` 自动创建。
+          > 指纹：\`$FINGERPRINT\`
+          EOF
+          )
+
+          if [ -n "$EXISTING" ] && [ "$EXISTING" != "null" ]; then
+            echo "已存在开启中的同标题 Issue #$EXISTING，追加评论"
+            gh issue comment "$EXISTING" --body "$BODY"
+          else
+            gh issue create --title "$TITLE" --body "$BODY" --assignee "$NOTIFY_USER"
+          fi

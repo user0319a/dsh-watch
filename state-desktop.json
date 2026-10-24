@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-10-24T05:16:17.159Z",
+  "checkedAt": "2026-10-24T11:45:46.823Z",
   "feeds": {
     "win": {
       "version": "0.2.1-rc.3",
@@ -12,12 +12,12 @@
   },
   "installers": {
     "win": {
-      "lastModified": "Sat, 17 Oct 2026 09:40:59 GMT",
-      "size": 289385456
+      "lastModified": "Sat, 24 Oct 2026 05:14:17 GMT",
+      "size": 289415960
     },
     "mac": {
-      "lastModified": "Sat, 17 Oct 2026 10:12:37 GMT",
-      "size": 264990950
+      "lastModified": "Sat, 24 Oct 2026 05:10:52 GMT",
+      "size": 264791658
     }
   },
   "knownLimits": {

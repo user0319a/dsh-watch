@@ -30,6 +30,7 @@ jobs:
 
     steps:
       - name: 检出仓库
+        # v7：v4 内部用 Node 20 已被 runner 强制跑 Node 24 并告警；v7 的 breaking change 只涉及 pull_request_target/workflow_run，本项目未使用（2026-10-23 核实）
         uses: actions/checkout@v7
 
       - name: 设置 Node
@@ -42,17 +43,37 @@ jobs:
         run: node check-dsh-release.mjs
 
       - name: 提交状态快照
+        # ⚠️ 2026-10-23 修复：push 失败不再让整个 job 标红。
+        # 原因：工作流与我手工提交（如改 README）可能同时写 main，git push 会被
+        # "non-fast-forward / fetch first" 拒绝。实测 2026-10-23 17:38 那次就因此失败
+        # （error: failed to push some refs ... [rejected] main -> main (fetch first)）。
+        # 状态快照没存上只损失一次基线，下次运行会重新比对并自动纠正，
+        # 不影响"是否发现新版本"这个核心功能 —— 不该为它整体标红。
         run: |
-          set -e
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
           if git diff --quiet -- state.json; then
             echo "state.json 无变化，跳过提交"
-          else
-            git add state.json
-            git commit -m "chore: 更新版本状态快照 ($(date -u '+%Y-%m-%d %H:%M UTC'))"
-            git push
+            exit 0
           fi
+
+          git add state.json
+          git commit -m "chore: 更新版本状态快照 ($(date -u '+%Y-%m-%d %H:%M UTC'))"
+
+          # 先尝试直接推送；被拒则拉取远端最新后重试一次
+          if git push; then
+            echo "✅ 状态快照已提交"
+          else
+            echo "⚠️ 直接推送被拒，尝试同步远端后重试"
+            if git pull --rebase --autostash && git push; then
+              echo "✅ 重试成功，状态快照已提交"
+            else
+              echo "⚠️ 推送仍失败 —— 本次状态未保存，但不影响检测结果"
+              echo "   下次运行会重新比对并自动纠正；如需立即修正可手动触发起一次。"
+            fi
+          fi
+          exit 0
 
       - name: 有新版本时开 Issue
         if: steps.check.outputs.has_change == 'true'
@@ -110,7 +131,8 @@ jobs:
           ### 下一步参考
 
           - 查看官方更新日志：https://github.com/deepseek-ai/deepseek-harness/releases
-          - 本机升级清单：\`04_系统故障排查记录\01_操作规范\升级执行清单-0.2.0rc2到0.2.1-20261013.md\`
+          - 本机运维记录：\`工作区总览.md\` 的「当前 DSH 状态」一节（含最近一次升级的改动与验证结论）
+          - 旧的 0.2.0→0.2.1 升级执行清单已于升级完成后删除；下次升级可复用 \`tools/05_维护脚本/\` 下的脚本
 
           > 本 Issue 由 \`.github/workflows/dsh-version-check.yml\` 自动创建。
           > 指纹：\`$FINGERPRINT\`

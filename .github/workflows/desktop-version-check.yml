@@ -88,6 +88,12 @@ jobs:
           WIN_DATE: ${{ steps.check.outputs.win_release_date }}
           MAC_DATE: ${{ steps.check.outputs.mac_release_date }}
           LIMITS_COUNT: ${{ steps.check.outputs.known_limits_count }}
+          PREV_LIMITS: ${{ steps.check.outputs.prev_limits_count }}
+          ADVICE: ${{ steps.check.outputs.advice }}
+          ADVICE_LEVEL: ${{ steps.check.outputs.advice_level }}
+          LIMITS_ADDED: ${{ steps.check.outputs.limits_added }}
+          LIMITS_REMOVED: ${{ steps.check.outputs.limits_removed }}
+          STABLE_RELEASED: ${{ steps.check.outputs.stable_released }}
           CHANGES: ${{ steps.check.outputs.changes }}
           RUN_OK: ${{ steps.check.outputs.run_ok }}
           # 通知收件人：被 @ 与被 assign 都会触发邮件通知
@@ -102,8 +108,43 @@ jobs:
           # 若已有同标题的未关闭 Issue，就追加评论而不新开
           EXISTING=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number' || true)
 
+          # 建议等级 → 图标
+          case "$ADVICE_LEVEL" in
+            trial) ICON="🟢" ;;
+            wait)  ICON="🔴" ;;
+            *)     ICON="ℹ️" ;;
+          esac
+
+          # 已知限制增减明细（为空则整段不显示）
+          LIMITS_DETAIL=""
+          if [ -n "$LIMITS_ADDED" ]; then
+            LIMITS_DETAIL="${LIMITS_DETAIL}
+          **🆕 新增的已知限制**
+          \`\`\`
+          $LIMITS_ADDED
+          \`\`\`
+          "
+          fi
+          if [ -n "$LIMITS_REMOVED" ]; then
+            LIMITS_DETAIL="${LIMITS_DETAIL}
+          **✅ 已消除的已知限制**
+          \`\`\`
+          $LIMITS_REMOVED
+          \`\`\`
+          "
+          fi
+
+          STABLE_LINE="否（官方仍只发 Nightly 预发布通道）"
+          if [ "$STABLE_RELEASED" = "true" ]; then
+            STABLE_LINE="**是 —— 已出现 latest.yml 稳定版清单**"
+          fi
+
           BODY=$(cat <<EOF
           @$NOTIFY_USER 检测到 DSH **桌面版**有变化，请查看。
+
+          ## $ICON 结论：${ADVICE}
+
+          ---
 
           ## 检测到桌面版更新
 
@@ -124,11 +165,18 @@ jobs:
           | Windows x64 | \`$WIN_VERSION\` | \`$WIN_DATE\` |
           | macOS arm64 | \`$MAC_VERSION\` | \`$MAC_DATE\` |
 
-          **官方「已知限制」条目数**：\`$LIMITS_COUNT\`
+          **官方「已知限制」**：\`$PREV_LIMITS\` 条 → \`$LIMITS_COUNT\` 条
+
+          **是否已发布稳定版**：$STABLE_LINE
 
           **数据完整性**：\`$RUN_OK\`
-
+          $LIMITS_DETAIL
           ---
+
+          ### 为什么给这个结论
+
+          桌面版长期处于 rc 预发布，官方把没修完的问题写在 README 的「已知限制」里。
+          **该清单条数减少，才说明你能感知的问题真的被修了**；条数不变通常只是功能增补。
 
           ### 下一步参考
 

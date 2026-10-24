@@ -494,6 +494,85 @@ const notifyVersion = changeVersion || `${fallbackVersion} ${titleSuffix}`;
 // 只在「检测到变化」且「本次数据完整」时才通知，避免网络故障造成误报
 const shouldNotify = changes.length > 0 && runOk === 'full';
 
+// ---------- 8b. 升级建议（自动判断要不要动手）----------
+// 目的：收到邮件时不用逐条读变化，先看结论。
+// 判断依据（按优先级）：
+//   ① 已知限制条数减少        → 用户抱怨的问题有可能真修了 → 建议试
+//   ② 出现 latest*.yml（稳定版）→ 官方认为可发布      → 建议试
+//   ③ 已知限制条数不变/增加    → 老问题没动            → 建议再等
+//   ④ 只有安装包/清单重传      → 与体验无关            → 可以忽略
+const prevLimits = prev && prev.knownLimits ? prev.knownLimits.count : null;
+const curLimits = state.knownLimits ? state.knownLimits.count : null;
+const limitsDelta =
+  prevLimits != null && curLimits != null ? curLimits - prevLimits : null;
+
+// 本次新增/消除的已知限制条目（按文本比对，给出具体是哪条）
+let limitsAdded = [];
+let limitsRemoved = [];
+if (prev && prev.knownLimits && Array.isArray(prev.knownLimits.items) && state.knownLimits) {
+  const oldItems = prev.knownLimits.items;
+  const newItems = state.knownLimits.items;
+  limitsAdded = newItems.filter((x) => !oldItems.includes(x));
+  limitsRemoved = oldItems.filter((x) => !newItems.includes(x));
+}
+
+// 是否出现稳定版清单（官方至今只发 nightly，出现 latest 说明发了正式版）
+let stableReleased = false;
+for (const t of ['win', 'mac']) {
+  try {
+    const url =
+      t === 'win'
+        ? 'https://download.deepseek.com/dsh-desk/feeds/win-x64/latest.yml'
+        : 'https://download.deepseek.com/dsh-desk/feeds/mac-arm64/latest-mac.yml';
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 15000);
+    try {
+      const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: ctl.signal });
+      if (res.ok) {
+        const txt = await res.text();
+        if (/^version:/m.test(txt)) {
+          stableReleased = true;
+          log(`[stable] 发现稳定版清单 ${t}: ${(txt.match(/^version:\s*(.+)$/m) || [])[1]}`);
+        }
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch (e) {
+    log(`[stable] ${t} 探测失败(不影响判定): ${e.message}`);
+  }
+}
+
+const versionChanged = changes.some((c) => /->/.test(c) && !/安装包|releaseDate/.test(c));
+
+let advice = '';
+let adviceLevel = 'info'; // info | trial | wait
+if (stableReleased) {
+  adviceLevel = 'trial';
+  advice = '官方已发布**稳定版清单**（latest.yml），建议直接试用正式版。';
+} else if (limitsDelta != null && limitsDelta < 0) {
+  adviceLevel = 'trial';
+  advice = `已知限制从 ${prevLimits} 条减少到 ${curLimits} 条，**可能有你关心的问题被修复了**，建议试用。`;
+} else if (limitsDelta != null && limitsDelta > 0) {
+  adviceLevel = 'wait';
+  advice = `已知限制从 ${prevLimits} 条增加到 ${curLimits} 条（新增了已知问题），建议暂缓。`;
+} else if (limitsDelta === 0 && versionChanged) {
+  adviceLevel = 'wait';
+  advice = `版本更新了，但已知限制仍是 ${curLimits} 条、无增减 —— 老问题没动，**建议暂不升级**。`;
+} else if (!versionChanged) {
+  adviceLevel = 'info';
+  advice = '仅检测到安装包或清单重传，版本号未变，一般与功能无关，可忽略。';
+} else {
+  adviceLevel = 'info';
+  advice = '无足够信息判断影响，建议自行查看下方变化内容。';
+}
+
+log('');
+log(`[advice] 等级=${adviceLevel}`);
+log(`[advice] ${advice.replace(/\*\*/g, '')}`);
+if (limitsAdded.length) limitsAdded.forEach((x) => log(`[advice] + 新增已知限制: ${x}`));
+if (limitsRemoved.length) limitsRemoved.forEach((x) => log(`[advice] - 已消除已知限制: ${x}`));
+
 setOutput('has_change', shouldNotify ? 'true' : 'false');
 setOutput('run_ok', runOk);
 setOutput('notify_version', notifyVersion || '');
@@ -502,6 +581,12 @@ setOutput('mac_version', macVer || '');
 setOutput('win_release_date', state.feeds.win ? (state.feeds.win.releaseDate || '') : '');
 setOutput('mac_release_date', state.feeds.mac ? (state.feeds.mac.releaseDate || '') : '');
 setOutput('known_limits_count', state.knownLimits ? String(state.knownLimits.count) : '');
+setOutput('prev_limits_count', prevLimits != null ? String(prevLimits) : '');
+setOutput('advice_level', adviceLevel);
+setOutput('advice', advice.replace(/[\r\n]/g, ' '));
+setOutput('limits_added', limitsAdded.join(' | ').replace(/\n/g, ' '));
+setOutput('limits_removed', limitsRemoved.join(' | ').replace(/\n/g, ' '));
+setOutput('stable_released', stableReleased ? 'true' : 'false');
 setOutput('changes', changes.join(' | ').replace(/\n/g, ' '));
 
 log('');

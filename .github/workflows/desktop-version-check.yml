@@ -194,5 +194,8 @@ jobs:
             echo "已存在开启中的同标题 Issue #$EXISTING，追加评论"
             gh issue comment "$EXISTING" --body "$BODY"
           else
-            gh issue create --title "$TITLE" --body "$BODY" --assignee "$NOTIFY_USER"
+            # ⚠️ 2026-10-28 去掉 --assignee：
+            # 正文里的 @$NOTIFY_USER 已经能触发邮件；
+            # 再加 --assignee 会让 GitHub 额外发一封「Assigned #N to @xxx」的空通知，纯噪音。
+            gh issue create --title "$TITLE" --body "$BODY"
           fi

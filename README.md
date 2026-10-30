@@ -10,10 +10,10 @@ DSH（DeepSeek Harness）官方版本监测。每天三次自动检查，**检�
 
 本仓库跑**两套完全独立的监测**，互不干扰：
 
-| 套         | 监测对象                               | 判断依据                      | 状态文件             | 工作流                      |
-| ---------- | -------------------------------------- | ----------------------------- | -------------------- | --------------------------- |
-| **内核版** | `@deepseek-ai/dsh`（CLI / Web 运行时） | npm registry + GitHub Release | `state.json`         | `dsh-version-check.yml`     |
-| **桌面版** | DSH 桌面客户端                         | CDN 更新清单 + 安装包         | `state-desktop.json` | `desktop-version-check.yml` |
+| 套 | 监测对象 | 判断依据 | 状态文件 | 工作流 |
+|---|---|---|---|---|
+| **内核版** | `@deepseek-ai/dsh`（CLI / Web 运行时） | npm registry + GitHub Release | `state.json` | `dsh-version-check.yml` |
+| **桌面版** | DSH 桌面客户端 | CDN 更新清单 + 安装包 | `state-desktop.json` | `desktop-version-check.yml` |
 
 两者用不同的 Issue 标题前缀、不同的并发组，**可以同时跑、不会互相阻塞**。
 
@@ -21,12 +21,12 @@ DSH（DeepSeek Harness）官方版本监测。每天三次自动检查，**检�
 
 ## 运行节奏
 
-| 项          | 值                                         |
-| ----------- | ------------------------------------------ |
-| 频率        | 每天 **3 次**                              |
-| 北京时间    | **09:00 / 15:00 / 21:00**                  |
-| cron（UTC） | `0 1,7,13 * * *`                           |
-| 手动触发    | Actions 页面 → 选工作流 → **Run workflow** |
+| 项 | 值 |
+|---|---|
+| 频率 | 每天 **3 次** |
+| 北京时间 | **09:00 / 15:00 / 21:00** |
+| cron（UTC） | `0 1,7,13 * * *` |
+| 手动触发 | Actions 页面 → 选工作流 → **Run workflow** |
 
 > ⚠️ GitHub 的 cron **不保证准点**，高峰期可能延迟几分钟到几十分钟，属官方行为。
 > 检测「官方是否发新版」不受影响。
@@ -37,12 +37,12 @@ DSH（DeepSeek Harness）官方版本监测。每天三次自动检查，**检�
 
 只盯 `dist-tags` 会**漏报** —— 实测见过包已上线、tag 还没切的情况。所以四条判据并行，按**灵敏度**排列：
 
-| #    | 判据                             | 数据源                                                       | 灵敏度                               |
-| ---- | -------------------------------- | ------------------------------------------------------------ | ------------------------------------ |
-| 1    | **npm 版本列表出现新版本号**     | `registry.npmjs.org/@deepseek-ai/dsh` 的 `versions`          | **最早**（包一上线就发现，不等 tag） |
-| 2    | **master 出现 `release-*` 提交** | `api.github.com/repos/deepseek-ai/deepseek-harness/commits?sha=master` | 次早（官方发版前会并分支）           |
-| 3    | npm dist-tags 变化               | `registry.npmjs.org/-/package/@deepseek-ai/dsh/dist-tags`    | 较晚（等官方切 tag）                 |
-| 4    | GitHub Release 建立              | `api.github.com/.../releases?per_page=100`                   | 较晚（等官方建 release）             |
+| # | 判据 | 数据源 | 灵敏度 |
+|---|---|---|---|
+| 1 | **npm 版本列表出现新版本号** | `registry.npmjs.org/@deepseek-ai/dsh` 的 `versions` | **最早**（包一上线就发现，不等 tag） |
+| 2 | **master 出现 `release-*` 提交** | `api.github.com/repos/deepseek-ai/deepseek-harness/commits?sha=master` | 次早（官方发版前会并分支） |
+| 3 | npm dist-tags 变化 | `registry.npmjs.org/-/package/@deepseek-ai/dsh/dist-tags` | 较晚（等官方切 tag） |
+| 4 | GitHub Release 建立 | `api.github.com/.../releases?per_page=100` | 较晚（等官方建 release） |
 
 **实测案例**：`0.2.1-alpha.4` 的包先上线，dist-tag 到稍后才切，Release 建得更晚。
 只靠旧判据那次报了「无变化」—— 这就是扩充判据的原因。
@@ -58,12 +58,12 @@ DSH（DeepSeek Harness）官方版本监测。每天三次自动检查，**检�
 
 **它唯一的真实发布渠道是 CDN 更新清单**，所以监测 `download.deepseek.com`：
 
-| #    | 信号                           | 数据源                                                       | 回答什么问题                               |
-| ---- | ------------------------------ | ------------------------------------------------------------ | ------------------------------------------ |
-| 1    | 清单 `version` + `releaseDate` | `dsh-desk/feeds/win-x64/nightly.yml`<br>`dsh-desk/feeds/mac-arm64/nightly-mac.yml` | **有没有新版**（核心）                     |
-| 2    | 安装包 `Last-Modified` + 大小  | `desktop/dsh-latest-windows-x64.exe`<br>`desktop/dsh-latest-macos-arm64.dmg` 的 HEAD | 包是否重新上传（能抓「清单没变但包重传」） |
-| 3    | 「已知限制」条目数与哈希       | `apps/desktop/README.zh.md` 的 `## 已知限制` 小节            | **已报告的 bug 修没修**                    |
-| 4    | release 正文里的桌面端条目     | GitHub releases API，筛含「桌面端 / Desktop」的行            | 这次具体改了什么                           |
+| # | 信号 | 数据源 | 回答什么问题 |
+|---|---|---|---|
+| 1 | 清单 `version` + `releaseDate` | `dsh-desk/feeds/win-x64/nightly.yml`<br>`dsh-desk/feeds/mac-arm64/nightly-mac.yml` | **有没有新版**（核心） |
+| 2 | 安装包 `Last-Modified` + 大小 | `desktop/dsh-latest-windows-x64.exe`<br>`desktop/dsh-latest-macos-arm64.dmg` 的 HEAD | 包是否重新上传（能抓「清单没变但包重传」） |
+| 3 | 「已知限制」条目数与哈希 | `apps/desktop/README.zh.md` 的 `## 已知限制` 小节 | **已报告的 bug 修没修** |
+| 4 | release 正文里的桌面端条目 | GitHub releases API，筛含「桌面端 / Desktop」的行 | 这次具体改了什么 |
 
 > ⚠️ **`latest.yml` / `latest-mac.yml` 实测 404** —— 官方至今**只发 Nightly 通道，没有稳定版**。
 > 清单文件名固定带 `nightly`，**不要改成 latest**。
@@ -78,12 +78,23 @@ DSH（DeepSeek Harness）官方版本监测。每天三次自动检查，**检�
 
 1. 用**变化内容**算一个 sha256 前 12 位当**去重指纹**
 2. 若已存在**同标题的未关闭 Issue** → **追加评论**，不重复开
-3. 否则新建 Issue，并 **`@user0319a` + assign**（机器人自己开的 Issue 默认不通知仓库主，必须显式 @ 或 assign 才能触发邮件）
+3. 否则新建 Issue，正文开头 `@user0319a` 触发邮件
 
-| 套     | Issue 标题格式               |
-| ------ | ---------------------------- |
+> 📌 **2026-10-28 变更：去掉了 `--assignee`。**
+> 原先同时用 `@` 和 `assign` 做"双保险"，实测发现一次发版会收到**两封邮件**：
+> 第一封是 `@` 触发的完整正文，第二封是 assign 触发的、只有一句 `Assigned #N to @user0319a` 的空通知 —— 纯噪音。
+> 现在只保留正文 `@`。
+>
+> ✅ **2026-10-30 已实测验证（rc.5）**：两套各发一封完整正文邮件 ——
+> 内核版 #11（11:03）、桌面版 #12（11:12），**均无 `Assigned` 空通知**，`@` 单独足以送达。
+>
+> ⚠️ **判据澄清**：通过标准是「**没有**那封 `Assigned #N` 空邮件」，
+> **不是**「总共只来一封」。两套监测各开自己的 Issue、各发一封完整正文属**设计如此**。
+
+| 套 | Issue 标题格式 |
+|---|---|
 | 内核版 | `[DSH 新版本] <版本> 已发布` |
-| 桌面版 | `[DSH 桌面版] <版本>`        |
+| 桌面版 | `[DSH 桌面版] <版本>` |
 
 > 📌 **版本号来源**：从「本次变化内容」里提取，**不是**取 `alpha` 通道的值。
 > 原因：切 `next` 通道时 `alpha` 可能仍停在旧版，用它当标题会让**不同版本被判为同一个 Issue** 而挤在一起。
@@ -99,18 +110,92 @@ DSH（DeepSeek Harness）官方版本监测。每天三次自动检查，**检�
 > 曾经的实际事故：GitHub 查询失败被当成「版本变化」，写入假变更并清空状态，
 > 导致下次成功运行时**又比对出一次假变化**。这就是加这条规则的原因。
 
+### 桌面版的「升级建议」结论
+
+桌面版 Issue 正文开头会先给一句结论，不用逐条读变化：
+
+| 等级 | 图标 | 触发条件 |
+|---|---|---|
+| `trial` | 🟢 | 出现稳定版清单 `latest*.yml`，**或**「已知限制」条数**减少** |
+| `wait` | 🔴 | 已知限制条数**增加**，**或**版本变了但条数不变 |
+| `info` | ℹ️ | 仅安装包/清单重传（版本号未变），或信息不足 |
+
+依据：桌面版长期是 rc 预发布，官方把没修完的问题写在 README 的「已知限制」里。
+**该清单条数减少，才说明用户能感知的问题真的被修了**；条数不变通常只是功能增补。
+
+正文还会列出 `旧条数 → 新条数`、**🆕 新增的已知限制**、**✅ 已消除的已知限制**（逐条文本比对）、是否已发布稳定版。
+
+> 📌 2026-10-24 已用真实 Issue 验证通过（#6）。
+
+### 关于 Issue 编号
+
+**Issue 编号是仓库级全局递增、永不复用**，且 **Issue 与 PR 共用同一序列**。
+
+所以会出现「Open 只有 9 条、最新却是 #10」的情况 —— 中间消耗掉的编号来自已删除的 Issue 或创建过的 PR。
+**这不是 bug**，无需处理。
+
 ---
 
 ## 文件说明
 
-| 文件                                          | 作用                                               |
-| --------------------------------------------- | -------------------------------------------------- |
-| `check-dsh-release.mjs`                       | 内核版检测脚本                                     |
-| `check-dsh-desktop.mjs`                       | 桌面版检测脚本                                     |
-| `state.json`                                  | 内核版状态快照，**由 workflow 自动 commit 回仓库** |
-| `state-desktop.json`                          | 桌面版状态快照，同上                               |
-| `.github/workflows/dsh-version-check.yml`     | 内核版工作流                                       |
-| `.github/workflows/desktop-version-check.yml` | 桌面版工作流                                       |
+| 文件 | 作用 |
+|---|---|
+| `check-dsh-release.mjs` | 内核版检测脚本 |
+| `check-dsh-desktop.mjs` | 桌面版检测脚本 |
+| `state.json` | 内核版状态快照，**由 workflow 自动 commit 回仓库** |
+| `state-desktop.json` | 桌面版状态快照，同上 |
+| `.github/workflows/dsh-version-check.yml` | 内核版工作流 |
+| `.github/workflows/desktop-version-check.yml` | 桌面版工作流 |
+
+---
+
+## ⚠️ 手工提交注意
+
+**本仓库有两条每次运行都会自动 `git push` 的流程** —— 内核版和桌面版各一条，它们会在每天三次的计划任务里，
+把 `state.json` / `state-desktop.json` 提交回 `main`。
+
+**所以你手工提交其他文件（比如改这个 README）时，可能和它们撞车。**
+
+### 撞车是什么样
+
+```
+! [rejected]        main -> main (fetch first)
+error: failed to push some refs to 'https://github.com/user0319a/dsh-version-watch'
+hint: Updates were rejected because the remote contains work that you do not
+hint: have locally.
+```
+
+Git 拒绝**非快进推送** —— 你基于的 `main` 已经落后于远端了。
+
+### 手工侧怎么处理
+
+**在网页上编辑不会遇到这个问题**（GitHub 页面每次都是基于最新提交）。
+**只有在本地 `git push` 时才需要**：
+
+```bash
+git pull --rebase --autostash
+git push
+```
+
+`--autostash` 会把未提交的改动先搁起来、rebase 完再放回，**避免"工作区不干净"再失败一次**。
+
+### 工作流侧已经容错
+
+两个 workflow 的「提交状态快照」步骤都是：
+
+1. 先直接 `git push`
+2. **被拒则 `git pull --rebase --autostash` 后重试一次**
+3. 仍失败只打印警告并 `exit 0` —— **job 不标红**，因为状态快照没存上只损失一次基线，
+   下次运行会重新比对并自动纠正，**不影响「是否发现新版本」这个核心功能**
+
+> 📌 **为什么不把 `git push` 失败当 job 失败**：2026-10-23 实际发生过一次 ——
+> 手工提交 README 与 17:38 那次检测同时写 `main`，状态推送被拒，整个 job 标红。
+> 但那次检测本身是成功的，标红属于**代价不对等的误报**。
+
+### 错开时间的小建议
+
+计划任务在**北京时间 09:00 / 15:00 / 21:00** 附近运行（GitHub cron 可能延迟几分钟到几十分钟）。
+需要手工 commit 时，**避开这三个时间点前后半小时**，撞车概率会低很多。
 
 ---
 

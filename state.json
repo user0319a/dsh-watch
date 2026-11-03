@@ -1,16 +1,16 @@
 {
-  "checkedAt": "2026-11-03T07:26:29.330Z",
+  "checkedAt": "2026-11-03T15:00:02.165Z",
   "npmTags": {
+    "alpha": "0.2.2-alpha.3",
     "latest": "0.2.1-rc.5",
-    "alpha": "0.2.2-alpha.2",
     "next": "0.2.1-rc.5"
   },
-  "npmVersionCount": 40,
-  "npmLatest": "0.2.1-rc.5",
-  "ghLatestTag": "dsh-v0.2.1-rc.5",
-  "ghLatestAt": "2026-10-30T02:12:26Z",
-  "ghReleaseCount": 35,
-  "ghMasterSha": "ce7073d5",
-  "ghMasterMsg": "Merge pull request #7552 from deepseek-harness/fix/webworker-live-import-bindings",
+  "npmVersionCount": 41,
+  "npmLatest": "0.2.2-alpha.3",
+  "ghLatestTag": "dsh-v0.2.2-alpha.3",
+  "ghLatestAt": "2026-11-03T07:56:48Z",
+  "ghReleaseCount": 36,
+  "ghMasterSha": "8bd07339",
+  "ghMasterMsg": "Merge pull request #7798 from deepseek-harness/worktree-sync-dsh-0.2.2-to-master-1103b",
   "lastRunOk": "full"
 }

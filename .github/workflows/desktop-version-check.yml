@@ -94,6 +94,18 @@ jobs:
           LIMITS_ADDED: ${{ steps.check.outputs.limits_added }}
           LIMITS_REMOVED: ${{ steps.check.outputs.limits_removed }}
           STABLE_RELEASED: ${{ steps.check.outputs.stable_released }}
+          # 迁移相关（2026-11-04 新增，本人最关心的判据）
+          MIGRATION_COUNT: ${{ steps.check.outputs.migration_count }}
+          PREV_MIGRATION_COUNT: ${{ steps.check.outputs.prev_migration_count }}
+          MIGRATION_CHANGED: ${{ steps.check.outputs.migration_changed }}
+          MIGRATION_NEW_COUNT: ${{ steps.check.outputs.migration_new_count }}
+          MIGRATION_LIST: ${{ steps.check.outputs.migration_list }}
+          # Cookie 累积 bug 修复检测（2026-11-05 新增，本监控最高优先级）
+          COOKIE_BUG_COUNT: ${{ steps.check.outputs.cookie_bug_count }}
+          PREV_COOKIE_BUG_COUNT: ${{ steps.check.outputs.prev_cookie_bug_count }}
+          COOKIE_BUG_APPEARED: ${{ steps.check.outputs.cookie_bug_appeared }}
+          COOKIE_BUG_FIRST_MENTION: ${{ steps.check.outputs.cookie_bug_first_mention }}
+          COOKIE_BUG_LIST: ${{ steps.check.outputs.cookie_bug_list }}
           CHANGES: ${{ steps.check.outputs.changes }}
           RUN_OK: ${{ steps.check.outputs.run_ok }}
           # 通知收件人：被 @ 与被 assign 都会触发邮件通知
@@ -139,11 +151,53 @@ jobs:
             STABLE_LINE="**是 —— 已出现 latest.yml 稳定版清单**"
           fi
 
+          # Cookie 累积 bug 状态段落（2026-11-05 新增）—— 最高优先级
+          # 这个 bug：每次启动留一个 dsh-auth-* cookie、永不清理，约 71 次后
+          # Cookie 头超 Node 16KB → 431 → 误报「Web authentication failed」→ 永久打不开
+          COOKIE_SECTION=""
+          if [ "$COOKIE_BUG_FIRST_MENTION" = "true" ]; then
+            COOKIE_SECTION="
+          ## 🔴🔴 可能是「71 次启动后打不开」那个 bug 被修了
+
+          官方 changelog **首次**出现桌面端 cookie / 启动相关修复条目：
+
+          \`\`\`
+          $COOKIE_BUG_LIST
+          \`\`\`
+
+          > 装机前请对照本目录 README 的「启动约 71 次后永久无法启动」一节核实原文。
+          "
+          elif [ "$COOKIE_BUG_APPEARED" = "true" ]; then
+            COOKIE_SECTION="
+          ## 🔴 Cookie / 启动相关条目有更新
+
+          上次 \`${PREV_COOKIE_BUG_COUNT:-无基线}\` 条 → 本次 \`$COOKIE_BUG_COUNT\` 条
+
+          \`\`\`
+          $COOKIE_BUG_LIST
+          \`\`\`
+          "
+          fi
+
+          # 迁移相关段落（2026-11-04 新增）—— 这是本人最关心的部分，放最显眼位置
+          MIGRATION_SECTION=""
+          if [ -n "$MIGRATION_LIST" ]; then
+            MIGRATION_SECTION="
+          **🔴 桌面端「迁移相关」条目**（插件/会话/配置/凭据的跨端行为）
+
+          上次 \`${PREV_MIGRATION_COUNT:-无基线}\` 条 → 本次 \`$MIGRATION_COUNT\` 条${MIGRATION_NEW_COUNT:+（新增 **$MIGRATION_NEW_COUNT** 条）}
+
+          \`\`\`
+          $MIGRATION_LIST
+          \`\`\`
+          "
+          fi
+
           BODY=$(cat <<EOF
           @$NOTIFY_USER 检测到 DSH **桌面版**有变化，请查看。
 
           ## $ICON 结论：${ADVICE}
-
+          $COOKIE_SECTION
           ---
 
           ## 检测到桌面版更新
@@ -170,6 +224,7 @@ jobs:
           **是否已发布稳定版**：$STABLE_LINE
 
           **数据完整性**：\`$RUN_OK\`
+          $MIGRATION_SECTION
           $LIMITS_DETAIL
           ---
 

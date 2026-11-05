@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-11-05T07:37:02.736Z",
+  "checkedAt": "2026-11-05T09:02:05.723Z",
   "feeds": {
     "win": {
       "version": "0.2.2-rc.1",
@@ -56,6 +56,35 @@
         "count": 2
       }
     ]
+  },
+  "migrationNotes": {
+    "count": 2,
+    "hash": "373428cca03c",
+    "items": [
+      {
+        "tag": "dsh-v0.2.1-rc.1",
+        "publishedAt": "2026-10-17T05:22:10Z",
+        "labels": [
+          "跨端"
+        ],
+        "text": "极简模式支持读取图片和自动压缩长对话，Web 与桌面端可通过 /compact 指令手动压缩上下文。 @LogosVeritas"
+      },
+      {
+        "tag": "dsh-v0.2.1-rc.1",
+        "publishedAt": "2026-10-17T05:22:10Z",
+        "labels": [
+          "跨端",
+          "凭据共享"
+        ],
+        "text": "API Key 读取优先级变更：Web端/桌面端优先采用已保存的凭据；headless 默认改用环境变量和 .env，不读取已保存的密钥。 @Magolor"
+      }
+    ]
+  },
+  "cookieBugNotes": {
+    "count": 0,
+    "hash": "e3b0c44298fc",
+    "items": [],
+    "explicitCount": 0
   },
   "lastRunOk": "full"
 }

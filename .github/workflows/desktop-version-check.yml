@@ -115,17 +115,32 @@ jobs:
 
           # 用变化内容做去重指纹
           FINGERPRINT=$(printf '%s' "$CHANGES" | sha256sum | cut -c1-12)
-          TITLE="[DSH 桌面版] $NOTIFY_VERSION"
 
-          # 若已有同标题的未关闭 Issue，就追加评论而不新开
-          EXISTING=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number' || true)
+          # ========== 标题格式（2026-11-05 改，两轮）==========
+          # 旧格式 `[DSH 桌面版] 0.2.1-rc.3` 的问题：
+          #   GitHub 邮件主题恒为 `[user0319a/dsh-version-watch] <标题>`，
+          #   **仓库前缀固定占 34 个字符**，手机列表只显示约 20~25 字符时，
+          #   旧格式可见部分永远是 `[user0319a/dsh-version-watch] [D` —— 全都一样。
+          #
+          # 第一版改成 `0.2.2-rc.1 🔴 桌面·不必升`，仍嫌长（前缀之后还有 20 字符）。
+          # **最终格式：版本号打头 + 单字符区分**，把最关键信息压进前缀后第 1~10 位。
+          #   桌面版：`0.2.2-rc.1🔴`   （🔴=不必升 / 🟢=可试 / ℹ️=待查）
+          #   内核版：`0.2.2-alpha.2🆕` （🆕=新包 / 🔀=切通道 / 🏷️=Release）
+          # 靠图标区分两套，不再用中文前缀（中文在列表里占双倍宽度）。
+          SHORT_VER="${NOTIFY_VERSION%% *}"
 
-          # 建议等级 → 图标
+          # 建议等级 → 单图标（不再拼中文，中文在邮件列表里太占位）
           case "$ADVICE_LEVEL" in
             trial) ICON="🟢" ;;
             wait)  ICON="🔴" ;;
             *)     ICON="ℹ️" ;;
           esac
+
+          TITLE="$SHORT_VER$ICON"
+
+          # 去重键改为「版本号」：同一版本的多次变化归到同一个 Issue，
+          # 避免因结论变化导致同一版本开出两个 Issue。
+          EXISTING=$(gh issue list --state open --search "in:title \"$SHORT_VER\"" --json number --jq '.[0].number' || true)
 
           # 已知限制增减明细（为空则整段不显示）
           LIMITS_DETAIL=""

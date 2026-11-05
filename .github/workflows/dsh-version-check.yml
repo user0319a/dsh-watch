@@ -96,10 +96,35 @@ jobs:
 
           # 用变化内容做去重指纹，避免同一变化重复开 Issue
           FINGERPRINT=$(printf '%s' "$CHANGES" | sha256sum | cut -c1-12)
-          TITLE="[DSH 新版本] $NOTIFY_VERSION 已发布"
 
-          # 若已有同标题的未关闭 Issue，就追加评论而不新开
-          EXISTING=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number' || true)
+          # ========== 标题格式（2026-11-05 改，两轮）==========
+          # 旧格式 `[DSH 新版本] 0.2.2-alpha.2 已发布` 的问题：
+          #   GitHub 邮件主题恒为 `[user0319a/dsh-version-watch] <标题>`，
+          #   **仓库前缀固定占 34 个字符**，手机列表只显示约 20~25 字符时，
+          #   可见部分永远是 `[user0319a/dsh-version-watch] [D` —— 全都一样。
+          #
+          # 第一版改成 `0.2.2-alpha.2 🆕 内核·已发布`，仍嫌长。
+          # **最终格式：版本号打头 + 单图标**，把关键信息压进前缀后第 1~12 位。
+          #   内核版：`0.2.2-alpha.2🆕`（🆕=新包 / 🔀=切通道 / 🏷️=Release / ℹ️=其它）
+          #   桌面版：`0.2.2-rc.1🔴`   （🔴=不必升 / 🟢=可试 / ℹ️=待查）
+          # 靠图标样式区分两套，不用中文前缀（中文在邮件列表占双倍宽度）。
+          SHORT_VER="${NOTIFY_VERSION%% *}"
+
+          # 按变化内容判断类型：出现「新版本发布」说明 npm 上了新包
+          if printf '%s' "$CHANGES" | grep -q '新版本发布'; then
+            ICON="🆕"
+          elif printf '%s' "$CHANGES" | grep -q 'dist-tag'; then
+            ICON="🔀"
+          elif printf '%s' "$CHANGES" | grep -q 'release'; then
+            ICON="🏷️"
+          else
+            ICON="ℹ️"
+          fi
+
+          TITLE="$SHORT_VER$ICON"
+
+          # 去重键改为「版本号」：同一版本多次变化归到同一 Issue
+          EXISTING=$(gh issue list --state open --search "in:title \"$SHORT_VER\"" --json number --jq '.[0].number' || true)
 
           BODY=$(cat <<EOF
           @$NOTIFY_USER 检测到 DSH 新版本，请查看。

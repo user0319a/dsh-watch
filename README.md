@@ -1,4 +1,4 @@
-# dsh-version-watch
+# dsh-watch
 
 DSH（DeepSeek Harness）官方版本监测。每天三次自动检查，**检测到新版本就开 Issue 并 @ 你发邮件通知**。
 

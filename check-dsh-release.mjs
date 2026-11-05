@@ -12,7 +12,7 @@
 import { readFileSync, writeFileSync, appendFileSync, existsSync } from 'node:fs';
 
 const STATE_FILE = 'state.json';
-const UA = 'dsh-version-watch/1.0 (+https://github.com/user0319a/dsh-version-watch)';
+const UA = 'dsh-watch/1.0 (+https://github.com/user0319a/dsh-watch)';
 
 // ---------- 工具 ----------
 function log(msg) {
@@ -316,4 +316,3 @@ log(`[output] notify_version = ${notifyVersion}（来源：${changeVersion ? '�
 log(
   `>>> 判定: changes=${changes.length}, runOk=${runOk}, 是否通知=${shouldNotify}`
 );
-

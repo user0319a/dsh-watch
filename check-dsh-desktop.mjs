@@ -18,7 +18,7 @@ import { readFileSync, writeFileSync, appendFileSync, existsSync } from 'node:fs
 import { createHash } from 'node:crypto';
 
 const STATE_FILE = 'state-desktop.json';
-const UA = 'dsh-version-watch/1.0 (+https://github.com/user0319a/dsh-version-watch)';
+const UA = 'dsh-watch/1.0 (+https://github.com/user0319a/dsh-watch)';
 
 // ---------- 工具 ----------
 function log(msg) {

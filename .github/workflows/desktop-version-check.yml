@@ -261,11 +261,18 @@ jobs:
           )
 
           if [ -n "$EXISTING" ] && [ "$EXISTING" != "null" ]; then
-            echo "已存在开启中的同标题 Issue #$EXISTING，追加评论"
-            gh issue comment "$EXISTING" --body "$BODY"
+            # ========== 追加评论：去掉 @ 提及（2026-11-06 修）==========
+            # 缺陷：BODY 第一行含 `@user0319a`，**评论里再提一次就会再发一封邮件**。
+            # 实测 11-05 20:25 UTC 那次：1 次运行 + 2 条评论 → 收到 4 封几乎相同的邮件。
+            # 用户选方案 A：**继续追加评论（保留记录），但不再触发邮件通知**。
+            # 做法：把开头的 `@user0319a ` 换成 `【后续更新】`，正文其余不变。
+            COMMENT_BODY=$(printf '%s\n' "$BODY" | sed "1s|^@$NOTIFY_USER |【后续更新】|")
+            echo "已存在开启中的同 Issue #$EXISTING，追加评论（不带 @，不触发邮件）"
+            gh issue comment "$EXISTING" --body "$COMMENT_BODY"
           else
             # ⚠️ 2026-10-28 去掉 --assignee：
             # 正文里的 @$NOTIFY_USER 已经能触发邮件；
             # 再加 --assignee 会让 GitHub 额外发一封「Assigned #N to @xxx」的空通知，纯噪音。
+            # 📌 只有【新建 Issue】时才用带 @ 的 BODY —— 这是唯一的邮件通知来源。
             gh issue create --title "$TITLE" --body "$BODY"
           fi

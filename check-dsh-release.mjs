@@ -206,6 +206,22 @@ if (prev) {
       log(`  (master 有新提交但非发布相关，忽略: ${ghMasterSha})`);
     }
   }
+  // ---- 新增判据：GitHub release 已发但 npm 尚无对应包（无法安装） ----
+  // 场景：官方先建 release、后上 npm 包（2026-11-11 rc.2 实测）。
+  // 只看「有新版本」会让人以为能装，实际上 npm 还是 E404。
+  // 这里把「release 版本号」与「npm versions 列表」对撞，明确标出「包还没上」。
+  if (ghOk && npmVerOk && ghLatestTag) {
+    const tagVer = (String(ghLatestTag).match(/v(\d+\.\d+\.\d+[\w.-]*)$/) || [])[1];
+    if (tagVer && !npmVersions.includes(tagVer)) {
+      const m = `⚠️ GitHub release ${ghLatestTag} 已发布，但 npm 尚无 ${tagVer} 包（暂时无法安装，需等待发包）`;
+      log(`  * 变化: ${m}`);
+      changes.push(m);
+    } else if (tagVer) {
+      log(`  (release ${ghLatestTag} 对应的 npm 包 ${tagVer} 已存在，可安装)`);
+    }
+  } else if (!npmVerOk) {
+    log('  (npm 版本列表本次不可用，跳过「release 已发但包未发」比对)');
+  }
 
   if (changes.length === 0) log('  无变化');
 } else {

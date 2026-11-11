@@ -5,15 +5,15 @@ name: DSH 桌面版版本监测
 #   桌面版【两条都不走】——没有独立 GitHub tag，也没发布到 npm。
 #   桌面版唯一的真实发布渠道是 CDN 更新清单，所以这里盯的是 download.deepseek.com。
 #
-# 每天三次，与内核版同一时刻。GitHub 的 cron 用 UTC，北京时间减 8 小时：
+# 每天四次，与内核版同一时刻。GitHub 的 cron 用 UTC，北京时间减 8 小时：
 #   北京 09:00 = UTC 01:00
 #   北京 15:00 = UTC 07:00
+#   北京 18:00 = UTC 10:00
 #   北京 21:00 = UTC 13:00
-#
 # 说明：GitHub 的 cron 不保证准点，高峰期可能延迟几分钟到几十分钟，属官方行为。
 on:
   schedule:
-    - cron: '0 1,7,13 * * *'
+    - cron: '0 1,7,10,13 * * *'
   # 支持手动触发，便于第一时间验证
   workflow_dispatch:
 

@@ -128,6 +128,8 @@ jobs:
           #   内核版：`0.2.2-alpha.2🆕` （🆕=新包 / 🔀=切通道 / 🏷️=Release）
           # 靠图标区分两套，不再用中文前缀（中文在列表里占双倍宽度）。
           SHORT_VER="${NOTIFY_VERSION%% *}"
+          # 端标识：桌面端加 🖥️，避免与内核版同版本号的 Issue 撞车（2026-11-11 改）
+          DESKTOP_TAG="🖥️"
 
           # 建议等级 → 单图标（不再拼中文，中文在邮件列表里太占位）
           case "$ADVICE_LEVEL" in
@@ -136,11 +138,11 @@ jobs:
             *)     ICON="ℹ️" ;;
           esac
 
-          TITLE="$SHORT_VER$ICON"
+          TITLE="$SHORT_VER$DESKTOP_TAG$ICON"
 
           # 去重键改为「版本号」：同一版本的多次变化归到同一个 Issue，
           # 避免因结论变化导致同一版本开出两个 Issue。
-          EXISTING=$(gh issue list --state open --search "in:title \"$SHORT_VER\"" --json number --jq '.[0].number' || true)
+          EXISTING=$(gh issue list --state open --search "in:title \"$SHORT_VER$DESKTOP_TAG\"" --json number --jq '.[0].number' || true)
 
           # 已知限制增减明细（为空则整段不显示）
           LIMITS_DETAIL=""

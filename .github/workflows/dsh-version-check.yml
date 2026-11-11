@@ -109,6 +109,8 @@ jobs:
           #   桌面版：`0.2.2-rc.1🔴`   （🔴=不必升 / 🟢=可试 / ℹ️=待查）
           # 靠图标样式区分两套，不用中文前缀（中文在邮件列表占双倍宽度）。
           SHORT_VER="${NOTIFY_VERSION%% *}"
+          # 端标识：内核版加 🧠，避免与桌面版同版本号的 Issue 撞车（2026-11-11 改）
+          KERNEL_TAG="🧠"
 
           # 按变化内容判断类型：出现「新版本发布」说明 npm 上了新包
           if printf '%s' "$CHANGES" | grep -q '新版本发布'; then
@@ -121,10 +123,10 @@ jobs:
             ICON="ℹ️"
           fi
 
-          TITLE="$SHORT_VER$ICON"
+          TITLE="$SHORT_VER$KERNEL_TAG$ICON"
 
           # 去重键改为「版本号」：同一版本多次变化归到同一 Issue
-          EXISTING=$(gh issue list --state open --search "in:title \"$SHORT_VER\"" --json number --jq '.[0].number' || true)
+          EXISTING=$(gh issue list --state open --search "in:title \"$SHORT_VER$KERNEL_TAG\"" --json number --jq '.[0].number' || true)
 
           BODY=$(cat <<EOF
           @$NOTIFY_USER 检测到 DSH 新版本，请查看。

@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-11-13T13:25:08.260Z",
+  "checkedAt": "2026-11-13T17:24:33.133Z",
   "feeds": {
     "win": {
       "version": "0.2.2-rc.3",
@@ -12,12 +12,12 @@
   },
   "installers": {
     "win": {
-      "lastModified": "Thu, 12 Nov 2026 08:25:59 GMT",
-      "size": 299659528
+      "lastModified": "Fri, 13 Nov 2026 15:55:17 GMT",
+      "size": 299595752
     },
     "mac": {
-      "lastModified": "Thu, 12 Nov 2026 08:56:00 GMT",
-      "size": 276152858
+      "lastModified": "Fri, 13 Nov 2026 15:46:24 GMT",
+      "size": 276328312
     }
   },
   "knownLimits": {
@@ -89,10 +89,22 @@
     ]
   },
   "cookieBugNotes": {
-    "count": 0,
-    "hash": "e3b0c44298fc",
-    "items": [],
-    "explicitCount": 0
+    "count": 1,
+    "hash": "488051213a1e",
+    "items": [
+      {
+        "tag": "dsh-v0.2.2-rc.2",
+        "publishedAt": "2026-11-11T11:33:06Z",
+        "text": "修复桌面端多次启动后，因鉴权信息累积而无法启动的问题。 @turtle2099",
+        "labels": [
+          "启动/崩溃",
+          "权限/安全",
+          "资源泄漏"
+        ],
+        "explicit": true
+      }
+    ],
+    "explicitCount": 1
   },
   "lastRunOk": "full"
 }

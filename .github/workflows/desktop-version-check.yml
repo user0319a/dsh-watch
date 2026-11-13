@@ -168,33 +168,26 @@ jobs:
             STABLE_LINE="**是 —— 已出现 latest.yml 稳定版清单**"
           fi
 
-          # Cookie 累积 bug 状态段落（2026-11-05 新增）—— 最高优先级
-          # 这个 bug：每次启动留一个 dsh-auth-* cookie、永不清理，约 71 次后
-          # Cookie 头超 Node 16KB → 431 → 误报「Web authentication failed」→ 永久打不开
-          COOKIE_SECTION=""
-          if [ "$COOKIE_BUG_FIRST_MENTION" = "true" ]; then
-            COOKIE_SECTION="
-          ## 🔴🔴 可能是「71 次启动后打不开」那个 bug 被修了
-
-          官方 changelog **首次**出现桌面端 cookie / 启动相关修复条目：
-
-          \`\`\`
-          $COOKIE_BUG_LIST
-          \`\`\`
-
-          > 装机前请对照本目录 README 的「启动约 71 次后永久无法启动」一节核实原文。
-          "
-          elif [ "$COOKIE_BUG_APPEARED" = "true" ]; then
-            COOKIE_SECTION="
-          ## 🔴 Cookie / 启动相关条目有更新
+          # 严重问题修复段落（2026-11-13 改为通用检测）
+          # 【历史】2026-11-04 这里专门盯「cookie 累积致 71 次启动后灰化」一个 bug；
+          # 2026-11-13 该 bug 已在 0.2.2-rc.2 修复，故改为捕获所有「装了就难受」级别的桌面端修复：
+          #   启动崩溃 / 数据安全 / 权限失控 / 资源泄漏 / 性能退化
+          SEVERE_SECTION=""
+          if [ "$COOKIE_BUG_APPEARED" = "true" ]; then
+            SEVERE_SECTION="
+          ## 🔴 桌面端「严重问题修复」
 
           上次 \`${PREV_COOKIE_BUG_COUNT:-无基线}\` 条 → 本次 \`$COOKIE_BUG_COUNT\` 条
 
           \`\`\`
           $COOKIE_BUG_LIST
           \`\`\`
+
+          > 只挑「启动崩溃 / 数据安全 / 权限 / 资源泄漏 / 性能」这几类；
+          > UI 细节、功能新增不在其中。判定逻辑见本目录 README。
           "
           fi
+          COOKIE_SECTION="$SEVERE_SECTION"
 
           # 迁移相关段落（2026-11-04 新增）—— 这是本人最关心的部分，放最显眼位置
           MIGRATION_SECTION=""

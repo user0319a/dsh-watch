@@ -325,53 +325,61 @@ try {
     { re: /凭据|凭证|密钥|API\s*Key.{0,15}(优先级|共享|读取)/i, label: '凭据共享' },
   ];
 
-  // ---------- 4c. 🔴 Cookie 累积 bug 的修复检测（2026-11-04 新增）----------
-  // 背景：桌面版每次启动留一个 dsh-auth-* cookie、永不清理，约 71 次后
-  // Cookie 头超 Node 16KB 上限 → 431 → 误报「Web authentication failed」→ 永久打不开。
-  // 详见本目录 README 的「启动约 71 次后永久无法启动」一节。
+  // ---------- 4c. 🔴 通用「严重问题修复」检测（2026-11-13 重写）----------
   //
-  // ⚠️ **这是本监控里优先级最高的检测**：它决定「能不能安全装桌面版」。
-  // 一旦官方修了，用户就可以放心迁移；没修之前装了就埋雷。
+  // 【历史】2026-11-04 这里原本专门盯「cookie 累积导致约 71 次启动后灰化」那一个 bug。
+  // 2026-11-13 用户确认该 bug **已在 0.2.2-rc.2 修复**，专用判据已无意义，故重写为通用检测。
   //
-  // 判据设计：**必须同时命中「cookie/请求头」类词 和 「清理/上限/累积」类词**，
-  // 避免把无关的 cookie 类条目（如第三方站点 cookie）误判。
-  const COOKIE_BUG_TOPIC = /cookie|Cookie|请求头|header\s*size|maxHeaderSize|431|认证失败|authentication\s*failed/i;
-  const COOKIE_BUG_FIX = /清理|清除|删除|上限|累积|堆积|不再积累|限制|回收|过期|复用|覆盖|泄漏|溢出|修复|修/i;
-  // 直接点名这个 bug 的说法（最强信号，单独命中即可）。
+  // 【现在的目标】不再追某一个 bug，而是**捕获所有「装了就难受」级别的桌面端修复**：
+  //   崩溃 / 无法启动 / 打不开 / 数据丢失 / 内容损坏 / 权限失控 / 卡死 / 白屏 / 内存泄漏 等
   //
-  // ⚠️ 收紧历史（2026-11-05）：第一版含 `/无法启动|打不开/`，实测误命中了
-  // 「桌面端默认使用系统分配的端口，避免 Windows 保留端口范围导致应用无法启动」——
-  // 那是【端口范围】问题，与 cookie 累积毫无关系。
-  // 因此**去掉「无法启动」「打不开」这类泛化词**，只保留唯一指向本 bug 的强特征。
-  const COOKIE_BUG_EXPLICIT =
-    /dsh-auth|Cookie\s*累积|cookie\s*堆积|Cookie\s*溢出|请求头.{0,10}(超|大|上限)|maxHeaderSize|Web\s*authentication\s*failed|认证失败.{0,10}(cookie|Cookie|请求头)/i;
+  // 【设计原则】宁可多报，不可漏报 —— 这类条目一条都值得人看一眼。
+  // 但**必须限定在桌面端**（`桌面端|Desktop`），否则 Web/CLI 的修复会把列表淹没。
+  //
+  // ⚠️ 为什么不用「无法启动」当唯一判据（2026-11-05 踩过）：
+  //   「避免 Windows 保留端口范围导致应用无法启动」——那是端口问题，不是严重缺陷，
+  //   但含「无法启动」。所以现在要求**同时命中「严重性词」和「修复动作」**，
+  //   或用下面这组高精度组合。
+  const SEVERE_TOPIC = [
+    // 启动/可用性
+    { re: /无法启动|启动失败|打不开|无法打开|白屏|黑屏|卡死|无响应|崩溃|闪退/, label: '启动/崩溃' },
+    // 数据
+    { re: /数据(丢失|损坏|丢失)|丢失|损坏|覆盖|清空|异常退出/, label: '数据安全' },
+    // 权限/安全
+    { re: /权限|授权|越权|安全|沙箱|凭据|鉴权/, label: '权限/安全' },
+    // 资源
+    { re: /泄漏|溢出|耗尽|无限增长|不释放|累积/, label: '资源泄漏' },
+    // 卡顿/性能
+    { re: /卡顿|严重变慢|性能(问题|退化)|长时间无响应/, label: '性能' },
+  ];
+  // 修复动作词：必须是「修复/修正/解决/改善」这类，避免把「新增某功能」误判
+  const FIX_VERB = /修复|修正|解决|避免了|不再|消除/;
 
-  cookieBugNotes = { count: 0, hash: sha256short(''), items: [], explicitCount: 0 }; // 先给空结构
+  cookieBugNotes = { count: 0, hash: sha256short(''), items: [], explicitCount: 0 }; // 保持字段名兼容
   if (Array.isArray(releases) && releases.length > 0) {
     const bugHits = [];
-    // 窗口放宽到 90 天：这个 bug 2026-10 才被报告，修复可能在任何一次发版里出现，
-    // 不像迁移条目那样容易过期，所以窗口更长。
-    const bugCutoff = Date.now() - 90 * 24 * 3600 * 1000;
+    // 窗口 30 天：太旧的不再关心（用户只想知道最近有什么值得注意的修复）
+    const bugCutoff = Date.now() - 30 * 24 * 3600 * 1000;
     for (const rel of releases) {
       if (new Date(rel.published_at).getTime() < bugCutoff) continue;
       const body = rel.body || '';
       for (const line of body.split('\n').map((l) => l.trim())) {
         if (!line.startsWith('- ')) continue;
         if (!/[\u4e00-\u9fa5]/.test(line)) continue; // 只要中文行
-        const isDesktop = /桌面端|Desktop/i.test(line);
-        if (!isDesktop) continue;
-        const hasTopic = COOKIE_BUG_TOPIC.test(line);
-        const hasFix = COOKIE_BUG_FIX.test(line);
-        const isExplicit = COOKIE_BUG_EXPLICIT.test(line);
-        // 命中条件：显式点名，或（话题+修复动作同时具备）
-        if (isExplicit || (hasTopic && hasFix)) {
-          bugHits.push({
-            tag: rel.tag_name,
-            publishedAt: rel.published_at,
-            text: line.slice(2).trim(),
-            explicit: isExplicit,
-          });
-        }
+        // 必须与桌面端相关
+        if (!/桌面端|Desktop/i.test(line)) continue;
+        // 必须有修复动作
+        if (!FIX_VERB.test(line)) continue;
+        // 必须命中某个严重性类别
+        const labels = SEVERE_TOPIC.filter((t) => t.re.test(line)).map((t) => t.label);
+        if (labels.length === 0) continue;
+        bugHits.push({
+          tag: rel.tag_name,
+          publishedAt: rel.published_at,
+          text: line.slice(2).trim(),
+          labels: [...new Set(labels)],
+          explicit: labels.includes('启动/崩溃') || labels.includes('数据安全'),
+        });
       }
     }
     // 去重（同一改动常出现在多个 release 正文）
@@ -384,27 +392,30 @@ try {
       bugDeduped.push(b);
     }
     if (bugDeduped.length !== bugHits.length) {
-      log(`[cookiebug] 去重: ${bugHits.length} 条 → ${bugDeduped.length} 条`);
+      log(`[severe] 去重: ${bugHits.length} 条 → ${bugDeduped.length} 条`);
     }
     cookieBugNotes = {
       count: bugDeduped.length,
       hash: sha256short(bugDeduped.map((b) => `${b.tag} ${b.text}`).join('\n')),
-      items: bugDeduped.slice(0, 10),
-      // 是否有「显式点名」的条目 —— 这种可信度最高，单独标出
+      items: bugDeduped.slice(0, 12),
       explicitCount: bugDeduped.filter((b) => b.explicit).length,
     };
     log('');
     if (bugDeduped.length > 0) {
-      log(`[cookiebug] 近 90 天桌面端 cookie/启动相关条目: ${bugDeduped.length} 条（显式 ${cookieBugNotes.explicitCount} 条）`);
-      for (const b of bugDeduped.slice(0, 6)) {
-        log(`  * [${b.tag}]${b.explicit ? ' [显式]' : ''} ${b.text.slice(0, 72)}`);
+      log(
+        `[severe] 近 30 天桌面端严重问题修复: ${bugDeduped.length} 条` +
+          `（启动崩溃/数据类 ${cookieBugNotes.explicitCount} 条）`
+      );
+      for (const b of bugDeduped.slice(0, 8)) {
+        log(`  * [${b.tag}] (${b.labels.join('/')}) ${b.text.slice(0, 68)}`);
       }
+      if (bugDeduped.length > 8) log(`  ... 另有 ${bugDeduped.length - 8} 条`);
     } else {
-      log('[cookiebug] 近 90 天没有任何桌面端 cookie/启动相关条目 —— bug 大概率仍未修');
+      log('[severe] 近 30 天没有桌面端严重问题修复');
     }
   } else {
     cookieBugNotes = null;
-    log('[cookiebug] release 列表不可用，本次不参与比对');
+    log('[severe] release 列表不可用，本次不参与比对');
   }
 
   migrationNotes = { count: 0, hash: sha256short(''), items: [] }; // 先给空结构，正常路径会覆盖
@@ -775,22 +786,17 @@ let adviceLevel = 'info'; // info | trial | wait
 //   ④ 已知限制增加 / 无增减            → 暂缓
 //   ⑤ 仅重传                           → 可忽略
 
-if (cookieBugFirstMention) {
-  // 最强信号：从「从未提及」变成「有相关条目」
+if (cookieBugAppeared) {
+  // 有新的严重问题修复（2026-11-13 改为通用检测）
   adviceLevel = 'trial';
   const sample = (cookieBugNotes.items || [])
     .slice(0, 2)
-    .map((x) => `\`${x.tag}\` ${x.text.slice(0, 60)}`)
+    .map((x) => `\`${x.tag}\` ${x.text.slice(0, 55)}`)
     .join('；');
   advice =
-    `🔴🔴 **首次出现桌面端 cookie / 启动相关修复条目** —— 可能就是那个「约 71 次启动后永久打不开」的 bug 被修了。` +
-    `**这条比什么都重要，请立刻查看原文**。` +
+    `发现 **${cookieBugDelta > 0 ? cookieBugDelta : ''}条新的桌面端「严重问题修复」**` +
+    `（启动崩溃/数据安全/权限/资源泄漏/性能）—— 值得看一眼具体修了什么。` +
     (sample ? ` 例：${sample}` : '');
-} else if (cookieBugAppeared && !cookieBugFirstMention) {
-  adviceLevel = 'trial';
-  advice =
-    `发现**新的桌面端 cookie / 启动相关条目**（共 ${curBugCount} 条）—— ` +
-    `可能涉及「71 次启动后打不开」的 bug，**建议核对原文**。`;
 } else if (stableReleased) {
   adviceLevel = 'trial';
   advice = '官方已发布**稳定版清单**（latest.yml），建议直接试用正式版。';

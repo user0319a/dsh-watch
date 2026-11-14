@@ -1,15 +1,20 @@
 name: DSH 版本监测
 
 # 每天四次。GitHub 的 cron 用 UTC，北京时间减 8 小时：
-#   北京 09:00 = UTC 01:00
-#   北京 15:00 = UTC 07:00
-#   北京 18:00 = UTC 10:00
-#   北京 21:00 = UTC 13:00
+#   北京 09:17 = UTC 01:17
+#   北京 15:17 = UTC 07:17
+#   北京 18:17 = UTC 10:17
+#   北京 21:17 = UTC 13:17
+#
+# 🔴 2026-11-14 改动：分钟从 :00 改为 :17
+#   原因：官方文档写明「schedule 在高负载时会延迟，负载足够高时排队任务会被丢弃，
+#   高负载时段包括每个整点」——:00 是最忙的槽位，错开可降低丢单与极端延迟概率。
+#   实测 2026-11-13 有 run 槽位 UTC 13:00、实际 17:24 才执行（拖 4h24m）。
 # 说明：GitHub 的 cron 不保证准点，高峰期可能延迟几分钟到几十分钟，属官方行为。
 #       检测"官方是否发新版"不受影响。
 on:
   schedule:
-    - cron: '0 1,7,10,13 * * *'
+    - cron: '17 1,7,10,13 * * *'
   # 支持手动触发，便于第一时间验证
   workflow_dispatch:
 
@@ -91,6 +96,11 @@ jobs:
           # 通知收件人：被 @ 与被 assign 都会触发邮件通知
           # （机器人自己开的 Issue 默认不会给仓库主发邮件，必须显式 @ 或 assign）
           NOTIFY_USER: user0319a
+          # 🔴 2026-11-14 新增：schedule 诊断（分辨「调度延迟」还是「槽位异常」）
+          # 走 env 而非直接写模板：反引号在未加引号的 heredoc 里会触发命令替换，会导致该行变空。
+          SCHEDULE_SLOT: ${{ github.event.schedule }}
+          RUN_STARTED: ${{ github.run_started_at }}
+          RUN_EVENT: ${{ github.event_name }}
         run: |
           set -e
 
@@ -134,6 +144,8 @@ jobs:
           ## 检测到 DSH 版本变化
 
           **检测时间**：$(date -u '+%Y-%m-%d %H:%M UTC')
+          **触发槽位**：${SCHEDULE_SLOT:-（空 = 非 schedule 触发）}　（计划触发时的原始 cron；与下方实际执行对比即可判断是否延迟）
+          **实际执行**：${RUN_STARTED:-未知}　（事件：${RUN_EVENT:-未知}）
 
           **本次变化版本**：\`$NOTIFY_VERSION\`
 

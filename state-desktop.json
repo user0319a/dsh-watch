@@ -1,13 +1,13 @@
 {
-  "checkedAt": "2026-11-22T17:52:53.027Z",
+  "checkedAt": "2026-11-23T09:11:53.966Z",
   "feeds": {
     "win": {
-      "version": "0.2.2-rc.5",
-      "releaseDate": "2026-11-18T11:35:49.720Z"
+      "version": "0.2.3-alpha.2",
+      "releaseDate": "2026-11-23T03:03:15.954Z"
     },
     "mac": {
-      "version": "0.2.2-rc.5",
-      "releaseDate": "2026-11-18T11:45:57.670Z"
+      "version": "0.2.3-alpha.2",
+      "releaseDate": "2026-11-23T03:12:30.263Z"
     }
   },
   "installers": {

@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-11-28T08:56:56.017Z",
+  "checkedAt": "2026-11-28T18:17:18.744Z",
   "feeds": {
     "win": {
       "version": "0.2.2-rc.5",
@@ -32,9 +32,13 @@
     ]
   },
   "desktopNotes": {
-    "releaseCount": 11,
-    "hash": "de2170817172",
+    "releaseCount": 12,
+    "hash": "7eb8c3b5ae42",
     "recent": [
+      {
+        "tag": "dsh-v0.2.3-alpha.3",
+        "count": 1
+      },
       {
         "tag": "dsh-v0.2.2-rc.4",
         "count": 1
@@ -50,10 +54,6 @@
       {
         "tag": "dsh-v0.2.2-alpha.2",
         "count": 1
-      },
-      {
-        "tag": "dsh-v0.2.1-rc.1",
-        "count": 6
       }
     ]
   },

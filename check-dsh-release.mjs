@@ -45,20 +45,53 @@ async function fetchJson(url, timeoutMs = 30000) {
 
 // ---------- 1. npm dist-tags ----------
 // 用 registry 的 /-/package/<name>/dist-tags 端点，返回 { latest, next, alpha, ... }
+//
+// 🔴 2026-11-28 新增镜像兜底：16:55 那次运行，npm 与 GitHub 的数据同时停在旧版本
+//   （npm 停在 alpha.2、gh master 停在 11-22），日志却判「无变化」—— 说明请求打到了
+//   内容过期的缓存层，而脚本没有任何办法察觉。
+//   借鉴 dshmarket 的做法（lib/catalog-npm.js 里就同时支持 npmmirror），
+//   主源失败或数据可疑时自动改用镜像。
+const NPM_REGISTRIES = [
+  { id: 'npmjs', base: 'https://registry.npmjs.org' },
+  { id: 'npmmirror', base: 'https://registry.npmmirror.com' },
+];
+
+// 依次尝试各 registry，返回第一个成功的结果
+async function fetchFromRegistries(pathFn, what) {
+  const tried = [];
+  for (const r of NPM_REGISTRIES) {
+    const url = `${r.base}${pathFn()}`;
+    try {
+      const data = await fetchJson(url);
+      if (tried.length > 0) log(`[npm] ${what}: 主源失败，已改用 ${r.id} ✅`);
+      return { data, registry: r.id };
+    } catch (e) {
+      tried.push(`${r.id}=${e.message}`);
+    }
+  }
+  log(`[npm] ${what}: 所有 registry 均失败（${tried.join('；')}）`);
+  return { data: null, registry: null };
+}
+
 let npmTags = null;
 let npmOk = false;
-try {
-  npmTags = await fetchJson('https://registry.npmjs.org/-/package/@deepseek-ai/dsh/dist-tags');
-  if (npmTags && npmTags.alpha) {
+let npmTagRegistry = null;
+{
+  const { data, registry } = await fetchFromRegistries(
+    () => '/-/package/@deepseek-ai/dsh/dist-tags',
+    'dist-tags'
+  );
+  if (data && data.alpha) {
+    npmTags = data;
     npmOk = true;
-    log('[npm] 可达');
+    npmTagRegistry = registry;
+    log(`[npm] 可达（来源 ${registry}）`);
     for (const [k, v] of Object.entries(npmTags)) log(`  ${k} = ${v}`);
-  } else {
+  } else if (data) {
     log('[npm] 异常: 返回内容无法解析出 dist-tags，本次不参与比对');
+  } else {
+    log('[npm] 本次 npm 数据不可用，将不参与比对、不覆盖上次状态');
   }
-} catch (e) {
-  log(`[npm] 失败: ${e.message}`);
-  log('[npm] 本次 npm 数据不可用，将不参与比对、不覆盖上次状态');
 }
 
 // ---------- 2. npm 版本列表 ----------
@@ -67,21 +100,26 @@ try {
 // 2026-10-15 实测：alpha.4 的包已上线，但 dist-tag 仍指 alpha.3。
 let npmVersions = [];
 let npmVerOk = false;
-try {
-  const packument = await fetchJson('https://registry.npmjs.org/@deepseek-ai/dsh');
-  if (packument && packument.versions) {
-    npmVersions = Object.keys(packument.versions);
+{
+  const { data, registry } = await fetchFromRegistries(
+    () => '/@deepseek-ai/dsh',
+    '版本列表'
+  );
+  if (data && data.versions) {
+    npmVersions = Object.keys(data.versions);
     if (npmVersions.length > 0) {
       npmVerOk = true;
-      log(`[npm] 版本总数: ${npmVersions.length}  最新三个: ${npmVersions.slice(-3).join(', ')}`);
+      log(
+        `[npm] 版本总数: ${npmVersions.length}  最新三个: ${npmVersions.slice(-3).join(', ')}（来源 ${registry}）`
+      );
     } else {
       log('[npm] 版本列表为空，本次不参与比对');
     }
-  } else {
+  } else if (data) {
     log('[npm] 版本列表解析失败，本次不参与比对');
+  } else {
+    log('[npm] versions 获取失败');
   }
-} catch (e) {
-  log(`[npm] versions 获取失败: ${e.message}`);
 }
 
 // ---------- 3. GitHub releases ----------
@@ -120,6 +158,7 @@ try {
 // 这也是【release 之前的信号】：官方发版前会先合并 release-<版本> 分支到 master。
 let ghMasterSha = null;
 let ghMasterMsg = null;
+let ghMasterAt = null;
 let ghMasterOk = false;
 try {
   const commits = await fetchJson(
@@ -128,6 +167,7 @@ try {
   if (Array.isArray(commits) && commits.length > 0) {
     ghMasterSha = commits[0].sha.slice(0, 8);
     ghMasterMsg = commits[0].commit.message.split('\n')[0];
+    ghMasterAt = commits[0].commit.author.date || commits[0].commit.committer?.date || null;
     ghMasterOk = true;
     log(`[gh] master 最新提交: ${commits[0].commit.author.date}  ${ghMasterSha}  ${ghMasterMsg}`);
   }
@@ -229,6 +269,49 @@ if (prev) {
   log('----- 首次运行，建立基线 -----');
 }
 
+// ---------- 8. 🔴 数据新鲜度检查（2026-11-28 新增） ----------
+// 起因：11-28 16:55 那次运行，npm 停在 alpha.2、GitHub master 停在 11-22，
+//   脚本照常判定「无变化」并返回成功 —— 而 alpha.3（12:35 发布）就在眼前。
+//   这类「数据整体过期」的故障，旧逻辑完全无法察觉，只会静默漏报。
+//
+// 判据：GitHub 最新 release 的发布时间距今超过 MAX_AGE_HOURS，或 master 最新提交
+//   比 release 还早太多，就认为数据不可信 —— 不报变化，但明确告警，
+//   并且【不覆盖上次状态】（避免用脏数据污染基线导致下次也漏）。
+const MAX_AGE_HOURS = 72;
+const stale = [];
+const nowMs = Date.now();
+
+if (ghOk && ghLatestAt) {
+  const ageH = (nowMs - new Date(ghLatestAt).getTime()) / 36e5;
+  if (ageH > MAX_AGE_HOURS) {
+    stale.push(`GitHub 最新 release 已是 ${ageH.toFixed(1)} 小时前（阈值 ${MAX_AGE_HOURS}h）`);
+  }
+}
+
+if (ghMasterOk && ghMasterSha) {
+  // ⚠️ 注意：不能用「距上次比对超过 N 天」作判据 ——
+  //   若上次 push 失败或本地 state 陈旧，会误判成「数据过期」而压掉真实变化。
+  //   这里只检查「GitHub 数据本身是否陈旧」：master 提交时间早于 release 太多
+  //   才说明抓到了旧快照（正常情况下 master 提交应当接近或晚于 release）。
+  const relMs = ghLatestAt ? new Date(ghLatestAt).getTime() : null;
+  const mstMs = ghMasterAt ? new Date(ghMasterAt).getTime() : null;
+  if (relMs && mstMs && mstMs < relMs - 36e5 * 24 * 30) {
+    stale.push(
+      `GitHub master 提交(${new Date(mstMs).toISOString()})比 release(${new Date(relMs).toISOString()})早 30 天以上，疑似旧快照`
+    );
+  }
+}
+
+if (stale.length > 0) {
+  log('');
+  log('⚠️⚠️ 数据新鲜度告警 ⚠️⚠️');
+  for (const s of stale) log(`  - ${s}`);
+  log('  本次结果不可信，不建议据此判断「无变化」；请检查网络/缓存后重跑。');
+  setOutput('stale_warning', stale.join('；'));
+} else {
+  setOutput('stale_warning', '');
+}
+
 // ---------- 6. 保存状态 ----------
 const now = new Date();
 const state = {
@@ -261,6 +344,9 @@ log(`[state] 本次数据完整性: ${runOk}`);
 
 if (process.env.DRY_RUN === '1') {
   log('[state] DRY_RUN=1，不写 state.json');
+} else if (stale.length > 0) {
+  // 🔴 数据已过期：绝不能写入 state —— 否则脏基线会污染下一次比对
+  log('[state] ⚠️ 数据新鲜度不足，本次【不写 state.json】，保留上次基线');
 } else {
   writeFileSync(STATE_FILE, JSON.stringify(state, null, 2) + '\n', 'utf8');
 }
@@ -313,11 +399,13 @@ const latestAlpha = state.npmTags ? state.npmTags.alpha : null;
 const latestNext = state.npmTags ? state.npmTags.next : null;
 const latestAny = state.npmTags ? state.npmTags.latest : null;
 
+
 // 标题用的版本：优先本次变化涉及的版本，其次 next，最后 alpha
 const notifyVersion = changeVersion || latestNext || latestAlpha || latestAny || '未知版本';
 
-// 只在「检测到变化」且「本次数据完整」时才通知，避免网络故障造成误报
-const shouldNotify = changes.length > 0 && runOk === 'full';
+// 只在「检测到变化」且「本次数据完整」时才通知，避免网络故障造成误报；
+// 数据过期时不通知变化，但 stale_warning 会让 workflow 开一条告警 Issue。
+const shouldNotify = changes.length > 0 && runOk === 'full' && stale.length === 0;
 
 setOutput('has_change', shouldNotify ? 'true' : 'false');
 setOutput('run_ok', runOk);
@@ -330,5 +418,5 @@ setOutput('changes', changes.join(' | ').replace(/\n/g, ' '));
 log('');
 log(`[output] notify_version = ${notifyVersion}（来源：${changeVersion ? '本次变化' : '通道最新值'}）`);
 log(
-  `>>> 判定: changes=${changes.length}, runOk=${runOk}, 是否通知=${shouldNotify}`
+  `>>> 判定: changes=${changes.length}, runOk=${runOk}, stale=${stale.length}, 是否通知=${shouldNotify}`
 );

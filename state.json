@@ -1,16 +1,16 @@
 {
-  "checkedAt": "2026-11-28T08:56:00.455Z",
+  "checkedAt": "2026-11-28T13:58:46.435Z",
   "npmTags": {
     "next": "0.2.2-rc.5",
     "latest": "0.2.2-rc.5",
-    "alpha": "0.2.3-alpha.2"
+    "alpha": "0.2.3-alpha.3"
   },
-  "npmVersionCount": 48,
-  "npmLatest": "0.2.3-alpha.2",
-  "ghLatestTag": "dsh-v0.2.3-alpha.2",
-  "ghLatestAt": "2026-11-22T11:00:39Z",
-  "ghReleaseCount": 43,
-  "ghMasterSha": "4b399c39",
-  "ghMasterMsg": "Merge pull request #8961 from deepseek-harness/worktree-release-dsh-0.2.3-alpha.2",
+  "npmVersionCount": 49,
+  "npmLatest": "0.2.3-alpha.3",
+  "ghLatestTag": "dsh-v0.2.3-alpha.3",
+  "ghLatestAt": "2026-11-28T12:36:49Z",
+  "ghReleaseCount": 44,
+  "ghMasterSha": "841f76d3",
+  "ghMasterMsg": "Merge pull request #9462 from deepseek-harness/worktree-release-dsh-0.2.3-alpha.3",
   "lastRunOk": "full"
 }

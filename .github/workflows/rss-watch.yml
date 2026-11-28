@@ -1,0 +1,147 @@
+name: DSH 官方动向 RSS 监测
+
+# 第三方源补充监测（2026-11-27 新增）
+#
+# 数据源：deepseek-watch.pages.dev（非官方，MIT 许可）
+#   为什么加：现有两个监测只盯 npm 版本 + CDN 清单，看不到
+#     ① 仓库 commit —— 发版前就能知道官方动没动某块代码（如 ui-conversation）
+#     ② 官方 API 文档正文变化
+#
+# ⚠️ 该站点的定级（[重要]/[值得看]/[轻微]）**不采信** —— 它按「日志条数」定级，
+#    条数少不等于影响小（0.2.3-alpha.2 只 1 条日志，却是修启动失败的关键补丁）。
+#    脚本已把这些前缀剥掉，只报「有什么新条目」。
+#
+# cron 与本项目另两个监测错开：用 :37 而非 :17，避免同一时刻抢 GitHub 排队。
+# GitHub 的 cron 用 UTC，北京时间减 8 小时：UTC 2:37 = 北京 10:37。
+
+on:
+  schedule:
+    - cron: '37 2,10 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: dsh-rss-watch
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v7
+
+      - name: 设置 Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: 运行 RSS 检测
+        id: check
+        run: node check-dsh-rss.mjs
+
+      - name: 提交状态快照
+        # 与另两个监测同样的容错：push 被拒不标红，只损失一次基线
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if git diff --quiet -- state-rss.json; then
+            echo "state-rss.json 无变化，跳过提交"
+            exit 0
+          fi
+
+          git add state-rss.json
+          git commit -m "chore: 更新 RSS 监测状态 ($(date -u '+%Y-%m-%d %H:%M UTC'))"
+
+          if git push; then
+            echo "✅ 状态快照已提交"
+          else
+            echo "⚠️ 直接推送被拒，尝试同步远端后重试"
+            if git pull --rebase --autostash && git push; then
+              echo "✅ 重试成功"
+            else
+              echo "⚠️ 推送仍失败 —— 本次状态未保存，下次会重新比对并自动纠正"
+            fi
+          fi
+          exit 0
+
+      - name: 有变化时开 Issue
+        if: steps.check.outputs.has_change == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # payload 用 base64 传给脚本，避免多行内容在 GITHUB_OUTPUT 里被截断
+          PAYLOAD_B64: ${{ steps.check.outputs.payload_b64 }}
+          SUBJECT: ${{ steps.check.outputs.subject }}
+          COUNT: ${{ steps.check.outputs.count }}
+          NOTIFY_USER: user0319a
+          SCHEDULE_SLOT: ${{ github.event.schedule }}
+          RUN_STARTED: ${{ github.run_started_at }}
+          RUN_EVENT: ${{ github.event_name }}
+        run: |
+          set -e
+
+          # 解码 payload 成 Markdown 列表
+          BODY_ITEMS=$(printf '%s' "$PAYLOAD_B64" | base64 -d | node -e '
+            let s="";
+            process.stdin.on("data",c=>s+=c);
+            process.stdin.on("end",()=>{
+              const arr=JSON.parse(s);
+              const feedName={harness:"Harness",docs:"文档"};
+              const out=[];
+              for(const it of arr){
+                const name = feedName[it.feed] || it.feed;
+                const date = it.pub ? " (UTC " + it.pub + ")" : "";
+                out.push(`### [${name}] ${it.title}`);
+                out.push("");
+                if(it.desc) out.push(`> ${it.desc}`);
+                if(it.link) out.push("");
+                if(it.link) out.push(`[查看详情](${it.link})`);
+                out.push("");
+              }
+              process.stdout.write(out.join("\n"));
+            });
+          ')
+
+          # 去重键：当天日期 + 源，同一天的变化归到同一个 Issue
+          DAY=$(date -u '+%Y-%m-%d')
+          TITLE="【官方动向】$DAY $SUBJECT"
+
+          BODY=$(cat <<EOF
+          @$NOTIFY_USER 检测到 DeepSeek 官方动向变化，请查看。
+
+          **来源**：\`deepseek-watch.pages.dev\`（第三方非官方观测站，MIT 许可）
+          **本次条数**：$COUNT
+          **触发槽位**：${SCHEDULE_SLOT:-（空 = 非 schedule 触发）}
+          **实际执行**：$RUN_STARTED（事件：$RUN_EVENT）
+
+          ---
+
+          $BODY_ITEMS
+
+          ---
+
+          > ⚠️ **该站点的定级不可信** —— 它按「日志条数」定级，
+          > 条数少不等于影响小（例：\`0.2.3-alpha.2\` 只有 1 条日志，
+          > 却是修 \`cordis-plugin-loader\` 启动失败的关键补丁）。
+          > 本 Issue 已剥掉它的 \`[重要]/[值得看]/[轻微]\` 前缀，**请自行判断影响**。
+          >
+          > 本 Issue 由 \`.github/workflows/rss-watch.yml\` 自动创建。
+          EOF
+          )
+
+          EXISTING=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number // empty')
+
+          if [ -n "$EXISTING" ]; then
+            # 已存在同一天的 Issue → 追加评论（不带 @，不重复发邮件）
+            COMMENT_BODY=$(printf '%s\n' "$BODY" | sed "1s|^@$NOTIFY_USER |【后续】|")
+            echo "已存在 #$EXISTING，追加评论"
+            gh issue comment "$EXISTING" --body "$COMMENT_BODY"
+          else
+            echo "新建 Issue"
+            # 新建时带上 @ 才会触发邮件通知
+            gh issue create --title "$TITLE" --body "$BODY"
+          fi

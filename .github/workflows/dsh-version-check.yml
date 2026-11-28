@@ -8,8 +8,8 @@ name: DSH 版本监测
 #
 # 🔴 2026-11-14 改动：分钟从 :00 改为 :17
 #   原因：官方文档写明「schedule 在高负载时会延迟，负载足够高时排队任务会被丢弃，
-#   高负载时段包括每个整点」——:00 是最忙的槽位，错开可降低丢单与极端延迟概率。
-#   实测 2026-11-13 有 run 槽位 UTC 13:00、实际 17:24 才执行（拖 4h24m）。
+#   高负载时段包括每个整点」——:00 是最忙的槽位。实测也见到个别 run 被拖很久
+#   （见下方「触发槽位」诊断行）。错开整点可降低丢单与极端延迟概率。
 # 说明：GitHub 的 cron 不保证准点，高峰期可能延迟几分钟到几十分钟，属官方行为。
 #       检测"官方是否发新版"不受影响。
 on:
@@ -97,7 +97,9 @@ jobs:
           # （机器人自己开的 Issue 默认不会给仓库主发邮件，必须显式 @ 或 assign）
           NOTIFY_USER: user0319a
           # 🔴 2026-11-14 新增：schedule 诊断（分辨「调度延迟」还是「槽位异常」）
-          # 走 env 而非直接写模板：反引号在未加引号的 heredoc 里会触发命令替换，会导致该行变空。
+          # 为什么要走 env：这些值若直接写进正文的 heredoc，`${{ }}` 会被 GitHub 先替换成
+          # 形如 `0 13 * * *` 的文本，而反引号在未加引号的 heredoc 里会触发命令替换，
+          # 导致该行变空。放进 env 由 GitHub 求值，正文只用普通变量，绝对安全。
           SCHEDULE_SLOT: ${{ github.event.schedule }}
           RUN_STARTED: ${{ github.run_started_at }}
           RUN_EVENT: ${{ github.event_name }}
@@ -144,7 +146,7 @@ jobs:
           ## 检测到 DSH 版本变化
 
           **检测时间**：$(date -u '+%Y-%m-%d %H:%M UTC')
-          **触发槽位**：${SCHEDULE_SLOT:-（空 = 非 schedule 触发）}　（计划触发时的原始 cron；与下方实际执行对比即可判断是否延迟）
+          **触发槽位**：${SCHEDULE_SLOT:-（空 = 非 schedule 触发）}　（GitHub 计划触发时的原始 cron；与下方实际执行对比即可判断是否延迟）
           **实际执行**：${RUN_STARTED:-未知}　（事件：${RUN_EVENT:-未知}）
 
           **本次变化版本**：\`$NOTIFY_VERSION\`
@@ -190,5 +192,61 @@ jobs:
             # 正文里的 @$NOTIFY_USER 已经能触发邮件；
             # 再加 --assignee 会让 GitHub 额外发一封「Assigned #N to @xxx」的空通知，纯噪音。
             # 📌 只有【新建 Issue】时才用带 @ 的 BODY —— 这是唯一的邮件通知来源。
+            gh issue create --title "$TITLE" --body "$BODY"
+          fi
+
+      # 🔴 2026-11-28 新增：数据新鲜度告警
+      # 起因：11-28 16:55 那次运行，npm 与 GitHub 数据同时停在旧版本（alpha.2 / 11-22），
+      #   脚本判「无变化」并成功退出 —— alpha.3 中午 12:35 就发了，却完全没报出来。
+      #   这类「数据整体过期」故障，旧逻辑无法察觉，只会静默漏报。
+      # 现在：脚本检测到数据陈旧会置 stale_warning，本步骤据此开一条【告警】Issue（只警告、不报版本）。
+      - name: 数据新鲜度告警
+        if: steps.check.outputs.stale_warning != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          STALE_WARNING: ${{ steps.check.outputs.stale_warning }}
+          NOTIFY_USER: user0319a
+          RUN_STARTED: ${{ github.run_started_at }}
+          RUN_EVENT: ${{ github.event_name }}
+        run: |
+          set -e
+          DAY=$(date -u '+%Y-%m-%d')
+          TITLE="【监测告警】$DAY 数据可能过期，本次结果不可信"
+
+          BODY=$(cat <<EOF
+          @$NOTIFY_USER 版本监测本次**未能拿到新鲜数据**，结果不可信。
+
+          **告警内容**：$STALE_WARNING
+
+          **实际执行**：$RUN_STARTED（事件：$RUN_EVENT）
+
+          ---
+
+          ### 这意味着什么
+
+          本次运行**没有**发现新版本，**但不代表真的没有新版本**。
+          历史上（2026-11-28）出现过 npm 与 GitHub 数据同时滞后、把已发布 4 小时的
+          \`0.2.3-alpha.3\` 判成「无变化」的情况。
+
+          **本次没有写入 state.json**，基线保持不变 —— 下次运行会用干净基线重新比对，
+          真实变化不会因此被漏掉。
+
+          ### 该做什么
+
+          1. 等下一次定时运行（每天 4 次）看是否自动恢复
+          2. 若连续两次都告警，说明不是偶发缓存，需检查 Actions runner 网络
+          3. 想立刻确认，可手动触发一次 \`DSH 版本监测\`
+
+          > 本 Issue 由 \`.github/workflows/dsh-version-check.yml\` 自动创建。
+          EOF
+          )
+
+          EXISTING=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number // empty')
+
+          if [ -n "$EXISTING" ] && [ "$EXISTING" != "null" ]; then
+            COMMENT_BODY=$(printf '%s\n' "$BODY" | sed "1s|^@$NOTIFY_USER |【后续】|")
+            echo "已存在 #$EXISTING，追加评论"
+            gh issue comment "$EXISTING" --body "$COMMENT_BODY"
+          else
             gh issue create --title "$TITLE" --body "$BODY"
           fi

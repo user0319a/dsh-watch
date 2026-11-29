@@ -66,7 +66,9 @@
     "docwatch:44",
     "dsh:release:0.2.3-alpha.2",
     "dsh:release:0.2.3-alpha.1",
-    "dsh:commits:88078b151fb77d9c7de6d945c641631acd952fed"
+    "dsh:commits:88078b151fb77d9c7de6d945c641631acd952fed",
+    "dsh:release:0.2.3-alpha.3",
+    "dsh:commits:841f76d3c51966375ebed9b25512ebce4ac02079"
   ],
-  "lastRun": "2026-11-28T12:36:56.257Z"
+  "lastRun": "2026-11-29T10:57:23.555Z"
 }

@@ -269,42 +269,42 @@ if (prev) {
   log('----- 首次运行，建立基线 -----');
 }
 
-// ---------- 8. 🔴 数据新鲜度检查（2026-11-28 新增） ----------
-// 起因：11-28 16:55 那次运行，npm 停在 alpha.2、GitHub master 停在 11-22，
-//   脚本照常判定「无变化」并返回成功 —— 而 alpha.3（12:35 发布）就在眼前。
-//   这类「数据整体过期」的故障，旧逻辑完全无法察觉，只会静默漏报。
+// ---------- 8. 🔴 数据一致性检查（2026-12-03 重写） ----------
+// 历史：
+//   11-28 16:55 那次，npm 与 GitHub 数据同时停在旧版本，脚本判「无变化」并成功退出，
+//     而 alpha.3（12:35 发布）就在眼前 → 静默漏报。
+//   当时加了「release 距今 > 72h 即告警」的判据。
+//   🔴 12-01 / 12-02 连续两天误报：官方正常地 5 天没发版，也被判成「数据过期」。
 //
-// 判据：GitHub 最新 release 的发布时间距今超过 MAX_AGE_HOURS，或 master 最新提交
-//   比 release 还早太多，就认为数据不可信 —— 不报变化，但明确告警，
-//   并且【不覆盖上次状态】（避免用脏数据污染基线导致下次也漏）。
-const MAX_AGE_HOURS = 72;
+// 为什么删掉时间老化判据：
+//   「最新 release 距今多久」这个维度上，「官方没发版」与「数据源给了旧快照」
+//   完全无法区分 —— 前者是正常状态，后者才是故障。用同一个条件判两件事，必然误报。
+//
+// 现在的判据（双源一致性）：
+//   npm 的 alpha tag 与 GitHub 最新 release tag 本应一致（去掉 `dsh-v` 前缀后比较）。
+//   两者长期对不上，才说明某一方抓到了旧数据。
+//   ⚠️ 诚实说明：这个判据兜不住「两源同时变旧」的情况（11-28 正是如此）。
+//      那种场景靠任何交叉验证都发现不了，只能接受漏检，不再用假警报去凑。
 const stale = [];
-const nowMs = Date.now();
 
-if (ghOk && ghLatestAt) {
-  const ageH = (nowMs - new Date(ghLatestAt).getTime()) / 36e5;
-  if (ageH > MAX_AGE_HOURS) {
-    stale.push(`GitHub 最新 release 已是 ${ageH.toFixed(1)} 小时前（阈值 ${MAX_AGE_HOURS}h）`);
-  }
-}
-
-if (ghMasterOk && ghMasterSha) {
-  // ⚠️ 注意：不能用「距上次比对超过 N 天」作判据 ——
-  //   若上次 push 失败或本地 state 陈旧，会误判成「数据过期」而压掉真实变化。
-  //   这里只检查「GitHub 数据本身是否陈旧」：master 提交时间早于 release 太多
-  //   才说明抓到了旧快照（正常情况下 master 提交应当接近或晚于 release）。
-  const relMs = ghLatestAt ? new Date(ghLatestAt).getTime() : null;
-  const mstMs = ghMasterAt ? new Date(ghMasterAt).getTime() : null;
-  if (relMs && mstMs && mstMs < relMs - 36e5 * 24 * 30) {
+if (npmOk && ghOk && npmTags && npmTags.alpha && ghLatestTag) {
+  const npmAlpha = String(npmTags.alpha).trim();
+  const ghTag = String(ghLatestTag).trim().replace(/^dsh-v?/i, '');
+  if (npmAlpha !== ghTag) {
     stale.push(
-      `GitHub master 提交(${new Date(mstMs).toISOString()})比 release(${new Date(relMs).toISOString()})早 30 天以上，疑似旧快照`
+      `npm alpha tag（${npmAlpha}）与 GitHub 最新 release（${ghTag}）不一致，可能某一方是旧数据`
     );
   }
 }
 
+// 两个数据源都拿不到时才算失败（runOk 已能反映，这里只补一条可读告警）
+if (!npmOk && !ghOk) {
+  stale.push('npm 与 GitHub 两个数据源均不可用，本次无法比对');
+}
+
 if (stale.length > 0) {
   log('');
-  log('⚠️⚠️ 数据新鲜度告警 ⚠️⚠️');
+  log('⚠️⚠️ 数据一致性告警 ⚠️⚠️');
   for (const s of stale) log(`  - ${s}`);
   log('  本次结果不可信，不建议据此判断「无变化」；请检查网络/缓存后重跑。');
   setOutput('stale_warning', stale.join('；'));
@@ -346,7 +346,7 @@ if (process.env.DRY_RUN === '1') {
   log('[state] DRY_RUN=1，不写 state.json');
 } else if (stale.length > 0) {
   // 🔴 数据已过期：绝不能写入 state —— 否则脏基线会污染下一次比对
-  log('[state] ⚠️ 数据新鲜度不足，本次【不写 state.json】，保留上次基线');
+  log('[state] ⚠️ 两源数据不一致，本次【不写 state.json】，保留上次基线');
 } else {
   writeFileSync(STATE_FILE, JSON.stringify(state, null, 2) + '\n', 'utf8');
 }

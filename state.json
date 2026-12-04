@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-02T00:02:42.693Z",
+  "checkedAt": "2026-12-04T02:00:24.300Z",
   "npmTags": {
     "next": "0.2.2-rc.5",
     "latest": "0.2.2-rc.5",
@@ -12,5 +12,5 @@
   "ghReleaseCount": 44,
   "ghMasterSha": "841f76d3",
   "ghMasterMsg": "Merge pull request #9462 from deepseek-harness/worktree-release-dsh-0.2.3-alpha.3",
-  "lastRunOk": "partial"
+  "lastRunOk": "full"
 }

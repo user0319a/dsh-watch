@@ -8,12 +8,16 @@ DSH（DeepSeek Harness）官方版本监测。GitHub Actions 每天四次，检�
 
 ## 监测什么
 
-**两套完全独立的监测**，互不干扰：
+**三套完全独立的监测**，互不干扰：
 
-| 套         | 监测对象                               | 判据                  | 状态文件             | 工作流                      |
-| ---------- | -------------------------------------- | --------------------- | -------------------- | --------------------------- |
-| **内核版** | `@deepseek-ai/dsh`（CLI / Web 运行时） | npm + GitHub Release  | `state.json`         | `dsh-version-check.yml`     |
-| **桌面版** | DSH 桌面客户端                         | CDN 更新清单 + 安装包 | `state-desktop.json` | `desktop-version-check.yml` |
+| 套         | 监测对象                                | 判据                         | 状态文件             | 工作流                      | 频率        |
+| ---------- | --------------------------------------- | ---------------------------- | -------------------- | --------------------------- | ----------- |
+| **内核版** | `@deepseek-ai/dsh`（CLI / Web 运行时）  | npm + GitHub Release         | `state.json`         | `dsh-version-check.yml`     | 每天 4 次   |
+| **桌面版** | DSH 桌面客户端                          | CDN 更新清单 + 安装包        | `state-desktop.json` | `desktop-version-check.yml` | 每天 4 次   |
+| **RSS 源** | 第三方观测站的 release / 提交 / 文档变化 | 比对已见 GUID                | `state-rss.json`     | `rss-watch.yml`             | 每天 2 次   |
+
+> 📌 **RSS 那套是「独立 workflow」而非并进前两者** —— 因为拉取逻辑完全不同（RSS XML vs npm registry / CDN 清单），
+> 且一个源失败不该拖累另一个。详见后文「第三方源」一节。
 
 **运行节奏**：每天 4 次（北京 **09:17 / 15:17 / 18:17 / 21:17**），cron `17 1,7,10,13 * * *`。
 

@@ -43,6 +43,25 @@ async function fetchJson(url, timeoutMs = 30000) {
   }
 }
 
+/** 拉 XML/RSS 文本——第三方源响应不是 JSON。 */
+async function fetchText(url, timeoutMs = 20000) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      headers: {
+        'User-Agent': UA,
+        Accept: 'application/rss+xml, application/xml, text/xml, */*',
+      },
+      signal: ctl.signal,
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.text();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // ---------- 1. npm dist-tags ----------
 // 用 registry 的 /-/package/<name>/dist-tags 端点，返回 { latest, next, alpha, ... }
 //
@@ -57,10 +76,22 @@ const NPM_REGISTRIES = [
 ];
 
 // 依次尝试各 registry，返回第一个成功的结果
+//
+// 🔴 2026-12-05：每个 URL 都附加 cache-buster `?t=<毫秒时间戳>`。
+//   起因：#159（09:07 UTC）运行时 alpha.4 已发布 2h46m，却仍拿到 49 个版本 / alpha.3；
+//   同一天在 LAX 节点实测，诊断 workflow 拿到的是 50 / alpha.4。
+//   npm registry 走 Cloudflare，`cache-control: public, max-age=300`，
+//   个别边缘节点可能持有已过期但未及时回源的陈旧副本。
+//   实测对比（本机）：无参数 → `cf-cache-status: HIT`；加 `?t=` → `MISS`（强制回源）。
+//   时间戳每次运行都不同 ⇒ 缓存键必然不命中 ⇒ 一定拿到源站数据。
+//   📌 npm registry 忽略未知 query 参数，行为与无参请求一致，不影响语义。
 async function fetchFromRegistries(pathFn, what) {
   const tried = [];
+  const bust = Date.now();
   for (const r of NPM_REGISTRIES) {
-    const url = `${r.base}${pathFn()}`;
+    const path = pathFn();
+    const sep = path.includes('?') ? '&' : '?';
+    const url = `${r.base}${path}${sep}t=${bust}`;
     try {
       const data = await fetchJson(url);
       if (tried.length > 0) log(`[npm] ${what}: 主源失败，已改用 ${r.id} ✅`);
@@ -175,6 +206,48 @@ try {
   log(`[gh] commits 失败: ${e.message}`);
 }
 
+// ---------- 3c. 第三方 RSS 作为第三源（2026-12-05 新增） ----------
+// 为什么需要：
+//   12-05 17:07 那次（#159），npm 与 GitHub **同时**停在 11-28 的快照，
+//   而 alpha.4（14:21 发布）就在眼前 —— 「双源一致性」判据因两者都旧而失效。
+//   第三方站点 deepseek-watch.pages.dev 自己抓 GitHub，**不受 runner 侧缓存影响**，
+//   可作为独立的第三源，兜住「两源同时变旧」这个盲区。
+//
+// 只取 RSS 里最新的 `dsh:release:*` 条目标题里的版本号，作为参照。
+let rssLatest = null;
+let rssOk = false;
+try {
+  const xml = await fetchText('https://deepseek-watch.pages.dev/feed/harness.xml');
+  // 条目形如：<title>[重要] DSH 新版本 v0.2.3-alpha.4</title>
+  // 取所有 vX.Y.Z[-pre.N] 形式的版本号，用 semver 排序取最高
+  const found = [...xml.matchAll(/v(\d+\.\d+\.\d+(?:-[a-z]+\.\d+)?)/g)].map((m) => m[1]);
+  if (found.length > 0) {
+    const rank = (v) => {
+      const [core, pre] = v.split('-');
+      const [a, b, c] = core.split('.').map(Number);
+      let pr = 3, pn = 0;
+      if (pre) {
+        const [n, k] = pre.split('.');
+        pr = n === 'rc' ? 2 : n === 'alpha' ? 1 : 1.5;
+        pn = Number(k) || 0;
+      }
+      return [a, b, c, pr, pn];
+    };
+    const cmp = (x, y) => {
+      const rx = rank(x), ry = rank(y);
+      for (let i = 0; i < rx.length; i++) if (rx[i] !== ry[i]) return rx[i] - ry[i];
+      return 0;
+    };
+    rssLatest = found.reduce((best, v) => (cmp(v, best) > 0 ? v : best), found[0]);
+    rssOk = true;
+    log(`[rss] 第三方源最新版本: ${rssLatest}（共扫描 ${found.length} 个版本号）`);
+  } else {
+    log('[rss] 第三方源未解析出版本号，本次不参与比对');
+  }
+} catch (e) {
+  log(`[rss] 第三方源不可用: ${e.message}（不参与比对，不影响其余两源）`);
+}
+
 // ---------- 4. 读取上次状态 ----------
 let prev = null;
 if (existsSync(STATE_FILE)) {
@@ -280,19 +353,35 @@ if (prev) {
 //   「最新 release 距今多久」这个维度上，「官方没发版」与「数据源给了旧快照」
 //   完全无法区分 —— 前者是正常状态，后者才是故障。用同一个条件判两件事，必然误报。
 //
-// 现在的判据（双源一致性）：
-//   npm 的 alpha tag 与 GitHub 最新 release tag 本应一致（去掉 `dsh-v` 前缀后比较）。
-//   两者长期对不上，才说明某一方抓到了旧数据。
-//   ⚠️ 诚实说明：这个判据兜不住「两源同时变旧」的情况（11-28 正是如此）。
-//      那种场景靠任何交叉验证都发现不了，只能接受漏检，不再用假警报去凑。
+// 现在的判据（双源一致性 + 第三方参照）：
+//  ① npm 的 alpha tag 与 GitHub 最新 release tag 本应一致（去掉 `dsh-v` 前缀）。
+//  ② 两者都要与第三方 RSS 的最新版本对齐 —— 这一条专治「两源同时变旧」：
+//     12-05 #159 时 npm 与 GitHub 都停在 alpha.3，只因 RSS 已到 alpha.4 才暴露出问题。
+//  ③ RSS 拉不到时只跳过 ②，不影响 ①，也不单独告警（避免第三方站故障造成误报）。
 const stale = [];
+let npmAlpha = null;
+let ghTag = null;
 
 if (npmOk && ghOk && npmTags && npmTags.alpha && ghLatestTag) {
-  const npmAlpha = String(npmTags.alpha).trim();
-  const ghTag = String(ghLatestTag).trim().replace(/^dsh-v?/i, '');
+  npmAlpha = String(npmTags.alpha).trim();
+  ghTag = String(ghLatestTag).trim().replace(/^dsh-v?/i, '');
   if (npmAlpha !== ghTag) {
     stale.push(
       `npm alpha tag（${npmAlpha}）与 GitHub 最新 release（${ghTag}）不一致，可能某一方是旧数据`
+    );
+  }
+}
+
+// ② 与第三方源交叉验证：npm/GitHub 都落后于 RSS ⇒ 几乎可以确定是前两源拿到了旧快照
+if (rssOk && rssLatest) {
+  const behindNpm = npmAlpha && npmAlpha !== rssLatest;
+  const behindGh = ghTag && ghTag !== rssLatest;
+  if (behindNpm || behindGh) {
+    const which = [];
+    if (behindNpm) which.push(`npm=${npmAlpha}`);
+    if (behindGh) which.push(`GitHub=${ghTag}`);
+    stale.push(
+      `第三方源已到 ${rssLatest}，但 ${which.join(' / ')} 仍是旧版 —— 前两源疑似拿到旧快照`
     );
   }
 }

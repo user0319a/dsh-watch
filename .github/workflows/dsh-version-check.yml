@@ -211,10 +211,10 @@ jobs:
         run: |
           set -e
           DAY=$(date -u '+%Y-%m-%d')
-          TITLE="【监测告警】$DAY 两个数据源不一致"
+          TITLE="【监测告警】$DAY 数据源不一致或落后"
 
           BODY=$(cat <<EOF
-          @$NOTIFY_USER 版本监测本次**两个数据源对不上**，结果不可信。
+          @$NOTIFY_USER 版本监测本次**数据源对不上或落后**，结果不可信。
 
           **告警内容**：$STALE_WARNING
 
@@ -224,8 +224,16 @@ jobs:
 
           ### 这意味着什么
 
-          npm 的 \`alpha\` tag 与 GitHub 最新 release 本应指向同一个版本。
-          两者不一致，说明**其中一方抓到了旧数据**（CDN 边缘节点滞后、或 API 限流返回缓存）。
+          监测用三个独立源交叉验证：**npm 的 \`alpha\` tag**、**GitHub 最新 release**、
+          **第三方站 \`deepseek-watch.pages.dev\`**。三者本应指向同一个版本。
+
+          对不上通常只有两种原因：
+
+          1. **npm 与 GitHub 不一致** → 其中一方抓到了旧数据（CDN 边缘节点滞后、API 限流）
+          2. **两者都落后于第三方源** → 前两源**同时**拿到了旧快照
+
+          第 2 种正是 2026-12-05 那次漏报 \`0.2.3-alpha.4\` 的原因：npm 与 GitHub
+          都停在 11-28 的 \`alpha.3\`，只有第三方源已更新。**加第三方源就是为了兜住这个盲区。**
 
           **本次没有写入 state.json**，基线保持不变 —— 下次运行会用干净基线重新比对。
 
@@ -234,9 +242,6 @@ jobs:
           1. 等下一次定时运行（每天 4 次）看是否自动恢复
           2. 若连续两次都告警，需检查 Actions runner 到 registry / api.github.com 的链路
           3. 想立刻确认，可手动触发一次 \`DSH 版本监测\`
-
-          > ⚠️ 已知盲区：若 npm 与 GitHub **同时**变旧（2026-11-28 即如此），
-          > 两者仍然一致，本判据**发现不了**。那种情况只能靠人工核对或后续运行自然纠正。
 
           > 本 Issue 由 \`.github/workflows/dsh-version-check.yml\` 自动创建。
           EOF

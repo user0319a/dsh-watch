@@ -1,0 +1,93 @@
+name: 临时诊断（npm 缓存探测）
+
+# 🔴 一次性诊断用，测完即删（2026-12-05 建）
+#
+# 目的：查清 GitHub Actions runner 请求 npm registry 时
+#   ① 出口 IP 与地区  ② 打到哪个 Cloudflare 节点（cf-ray）  ③ 版本数/alpha
+#   ④ 与 npmmirror 是否一致  ⑤ 重复请求是否抖动
+#
+# 背景：#159（2026-12-05 09:07 UTC）运行时 alpha.4 已发布 2 小时 46 分，
+#   但脚本拿到的仍是 49 个版本 / alpha.3；本机同时段测同一端点是 50 / alpha.4。
+#
+# 全部用 curl + node -p 单行表达式，不用 heredoc、不用多行内联脚本。
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 设置 Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: 1. runner 出口 IP
+        run: |
+          echo "================ 1. runner 出口 IP ================"
+          curl -s https://ipinfo.io/json | tee /tmp/ip.json
+          echo ""
+
+      - name: 2. npmjs packument（版本列表）
+        run: |
+          echo "================ 2. npmjs packument ================"
+          curl -sS -D /tmp/hdr.txt -o /tmp/pack.json \
+            -H "User-Agent: dsh-watch-diag/1.0" \
+            -H "Accept: application/json" \
+            https://registry.npmjs.org/@deepseek-ai/dsh
+          echo "--- 响应头（缓存相关）---"
+          grep -iE "^(cf-ray|cf-cache-status|age|cache-control|etag|server):" /tmp/hdr.txt || true
+          echo "--- 内容 ---"
+          node -p "const j=require('/tmp/pack.json'); const v=Object.keys(j.versions); '版本数='+v.length+'  最新='+v[v.length-1]+'  含alpha.4='+v.includes('0.2.3-alpha.4')"
+          echo ""
+
+      - name: 3. npmjs dist-tags
+        run: |
+          echo "================ 3. npmjs dist-tags ================"
+          curl -sS -D /tmp/hdr2.txt -o /tmp/tags.json \
+            -H "User-Agent: dsh-watch-diag/1.0" \
+            https://registry.npmjs.org/-/package/@deepseek-ai/dsh/dist-tags
+          grep -iE "^(cf-ray|cf-cache-status|age|cache-control):" /tmp/hdr2.txt || true
+          cat /tmp/tags.json
+          echo ""
+
+      - name: 4. npmmirror 独立链路
+        run: |
+          echo "================ 4. npmmirror ================"
+          curl -sS -D /tmp/hdr3.txt -o /tmp/mirror.json \
+            -H "User-Agent: dsh-watch-diag/1.0" \
+            https://registry.npmmirror.com/@deepseek-ai/dsh
+          grep -iE "^(x-cache|cf-cache-status|age):" /tmp/hdr3.txt || true
+          node -p "const j=require('/tmp/mirror.json'); const v=Object.keys(j.versions); '版本数='+v.length+'  最新='+v[v.length-1]+'  含alpha.4='+v.includes('0.2.3-alpha.4')"
+          echo ""
+
+      - name: 5. 重复三次看抖动
+        run: |
+          echo "================ 5. 重复 3 次 ================"
+          for i in 1 2 3; do
+            curl -sS -D /tmp/h.txt -o /tmp/p.json \
+              -H "User-Agent: dsh-watch-diag/1.0" \
+              https://registry.npmjs.org/@deepseek-ai/dsh
+            RAY=$(grep -i "^cf-ray:" /tmp/h.txt | tr -d '\r' | cut -d' ' -f2)
+            AGE=$(grep -i "^age:" /tmp/h.txt | tr -d '\r' | cut -d' ' -f2)
+            CCS=$(grep -i "^cf-cache-status:" /tmp/h.txt | tr -d '\r' | cut -d' ' -f2)
+            N=$(node -p "Object.keys(require('/tmp/p.json').versions).length")
+            HAS=$(node -p "Object.keys(require('/tmp/p.json').versions).includes('0.2.3-alpha.4')")
+            echo "  第 $i 次: 版本数=$N  含alpha.4=$HAS  ray=$RAY  age=$AGE  cache=$CCS"
+            sleep 2
+          done
+          echo ""
+
+      - name: 6. GitHub releases 对照
+        run: |
+          echo "================ 6. GitHub releases ================"
+          curl -sS -D /tmp/h6.txt -o /tmp/rel.json \
+            -H "User-Agent: dsh-watch-diag" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/deepseek-ai/DeepSeek-Harness/releases?per_page=3"
+          grep -iE "^(etag|cache-control|x-ratelimit-remaining):" /tmp/h6.txt || true
+          node -p "require('/tmp/rel.json').map(r=>'  '+r.tag_name+'  '+r.published_at).join('\n')"

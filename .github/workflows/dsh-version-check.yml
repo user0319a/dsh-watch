@@ -47,40 +47,8 @@ jobs:
         id: check
         run: node check-dsh-release.mjs
 
-      - name: 提交状态快照
-        # ⚠️ 2026-10-23 修复：push 失败不再让整个 job 标红。
-        # 原因：工作流与我手工提交（如改 README）可能同时写 main，git push 会被
-        # "non-fast-forward / fetch first" 拒绝。实测 2026-10-23 17:38 那次就因此失败
-        # （error: failed to push some refs ... [rejected] main -> main (fetch first)）。
-        # 状态快照没存上只损失一次基线，下次运行会重新比对并自动纠正，
-        # 不影响"是否发现新版本"这个核心功能 —— 不该为它整体标红。
-        run: |
-          git config user.name  "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          if git diff --quiet -- state.json; then
-            echo "state.json 无变化，跳过提交"
-            exit 0
-          fi
-
-          git add state.json
-          git commit -m "chore: 更新版本状态快照 ($(date -u '+%Y-%m-%d %H:%M UTC'))"
-
-          # 先尝试直接推送；被拒则拉取远端最新后重试一次
-          if git push; then
-            echo "✅ 状态快照已提交"
-          else
-            echo "⚠️ 直接推送被拒，尝试同步远端后重试"
-            if git pull --rebase --autostash && git push; then
-              echo "✅ 重试成功，状态快照已提交"
-            else
-              echo "⚠️ 推送仍失败 —— 本次状态未保存，但不影响检测结果"
-              echo "   下次运行会重新比对并自动纠正；如需立即修正可手动触发起一次。"
-            fi
-          fi
-          exit 0
-
       - name: 有新版本时开 Issue
+        id: issue_step
         if: steps.check.outputs.has_change == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -192,8 +160,76 @@ jobs:
             # 正文里的 @$NOTIFY_USER 已经能触发邮件；
             # 再加 --assignee 会让 GitHub 额外发一封「Assigned #N to @xxx」的空通知，纯噪音。
             # 📌 只有【新建 Issue】时才用带 @ 的 BODY —— 这是唯一的邮件通知来源。
+            #
+            # 🔴 2026-12-05 新增假失败检测：
+            #   #160 时 `gh issue create` 返回 `HTTP 502: Bad Gateway`、进程退出码 1，
+            #   但 Issue #40 **实际已经创建成功** —— GitHub GraphQL 侧写成功、响应回包失败。
+            #   若不区分，一条已经送达的通知会被当成失败，还会连带 state 不提交（见下一步）。
+            #   做法：命令失败后等 3 秒，直接查该标题的 Issue 是否真的存在。
+            set +e
             gh issue create --title "$TITLE" --body "$BODY"
+            CREATE_RC=$?
+            set -e
+
+            if [ "$CREATE_RC" -ne 0 ]; then
+              echo "⚠️ gh issue create 返回 $CREATE_RC（可能是 502 假失败），3 秒后核查是否真的建成了"
+              sleep 3
+              # ⚠️ 用 $SHORT_VER$KERNEL_TAG 搜索，不要用 $TITLE ——
+              #    $TITLE 含 emoji 与空格（如 `0.2.3-alpha.4 🧠 NEW`），
+              #    GitHub 的 in:title 搜索对 emoji 处理不稳定，容易查不到。
+              #    这里沿用 L109 查 EXISTING 时已验证可用的同一个搜索键。
+              VERIFY=$(gh issue list --state all --search "in:title \"$SHORT_VER$KERNEL_TAG\"" --json number --jq '.[0].number // empty' 2>/dev/null || echo "")
+              if [ -n "$VERIFY" ] && [ "$VERIFY" != "null" ]; then
+                echo "✅ 实际已创建 #$VERIFY —— 判定为假失败，本次通知已送达"
+              else
+                echo "❌ 确认未创建 —— 真失败，本次通知未送达"
+                exit 1
+              fi
+            else
+              echo "✅ Issue 创建成功"
+            fi
           fi
+
+      # 🔴 2026-12-05 调整顺序：状态快照改到「开 Issue」之后提交。
+      #
+      # 起因：#160 检测成功（changes=4, runOk=full），但开 Issue 时 GitHub 返回
+      #   `gh: HTTP 502: Bad Gateway (https://api.github.com/graphql)`，
+      #   而 state.json 在 Issue 之前就已提交 → 基线被推进到 alpha.4
+      #   → 下次运行认为「无变化」→ 这条通知永久丢失。
+      #
+      # 现在的规则：
+      #   · has_change = true  → 必须先成功开 Issue，才提交 state；
+      #                         Issue 失败则不提交，下次重跑会再次比对并重试通知。
+      #   · has_change = false → 无通知需求，照常提交 state。
+      #
+      # push 失败仍不标红（沿用 2026-10-23 的容错）：状态没存上只损失一次基线，
+      #   下次会重新比对并自动纠正，不该为它整体标红。
+      - name: 提交状态快照
+        if: always() && (steps.check.outputs.has_change != 'true' || steps.issue_step.outcome == 'success')
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if git diff --quiet -- state.json; then
+            echo "state.json 无变化，跳过提交"
+            exit 0
+          fi
+
+          git add state.json
+          git commit -m "chore: 更新版本状态快照 ($(date -u '+%Y-%m-%d %H:%M UTC'))"
+
+          if git push; then
+            echo "✅ 状态快照已提交"
+          else
+            echo "⚠️ 直接推送被拒，尝试同步远端后重试"
+            if git pull --rebase --autostash && git push; then
+              echo "✅ 重试成功，状态快照已提交"
+            else
+              echo "⚠️ 推送仍失败 —— 本次状态未保存，但不影响检测结果"
+              echo "   下次运行会重新比对并自动纠正；如需立即修正可手动触发一次。"
+            fi
+          fi
+          exit 0
 
       # 🔴 数据一致性告警（2026-11-28 增，2026-12-03 重写判据）
       # 原判据「最新 release 距今 > 72h」在 12-01 / 12-02 连续两天误报 ——

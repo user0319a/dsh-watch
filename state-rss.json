@@ -79,7 +79,8 @@
     "docwatch:3488",
     "docwatch:3467",
     "dsh:release:0.2.3-alpha.4",
-    "dsh:commits:da0d9842537f4ce472691d53ad9467eaa5a0b0a8"
+    "dsh:commits:da0d9842537f4ce472691d53ad9467eaa5a0b0a8",
+    "site:rss-paused:20261210"
   ],
-  "lastRun": "2026-12-10T13:35:56.851Z"
+  "lastRun": "2026-12-10T17:16:45.404Z"
 }

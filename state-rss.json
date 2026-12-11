@@ -80,7 +80,9 @@
     "docwatch:3467",
     "dsh:release:0.2.3-alpha.4",
     "dsh:commits:da0d9842537f4ce472691d53ad9467eaa5a0b0a8",
-    "site:rss-paused:20261210"
+    "site:rss-paused:20261210",
+    "pipeline:harness:harness.release:b8b2aca9fe6fe187:20261211",
+    "pipeline:harness:harness.commits:c5edcbfaf1347db2:20261211"
   ],
-  "lastRun": "2026-12-10T17:16:45.404Z"
+  "lastRun": "2026-12-11T18:39:46.153Z"
 }

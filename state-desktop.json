@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-11T00:18:18.690Z",
+  "checkedAt": "2026-12-11T16:29:51.516Z",
   "feeds": {
     "win": {
       "version": "0.2.2-rc.5",
@@ -32,9 +32,13 @@
     ]
   },
   "desktopNotes": {
-    "releaseCount": 13,
-    "hash": "09b3cdc60fb7",
+    "releaseCount": 14,
+    "hash": "e60b19d9065f",
     "recent": [
+      {
+        "tag": "dsh-v0.3.0-alpha.1",
+        "count": 2
+      },
       {
         "tag": "dsh-v0.2.3-alpha.4",
         "count": 2
@@ -50,44 +54,19 @@
       {
         "tag": "dsh-v0.2.2-rc.2",
         "count": 4
-      },
-      {
-        "tag": "dsh-v0.2.2-rc.1",
-        "count": 1
       }
     ]
   },
   "migrationNotes": {
-    "count": 1,
-    "hash": "dc139e5924c1",
-    "items": [
-      {
-        "tag": "dsh-v0.2.2-rc.2",
-        "publishedAt": "2026-11-11T11:33:06Z",
-        "labels": [
-          "跨端"
-        ],
-        "text": "模型请求的 User-Agent 增加启动配置标记，便于服务端区分桌面端、Web、命令行与 SDK 请求。 @imccyu"
-      }
-    ]
+    "count": 0,
+    "hash": "e3b0c44298fc",
+    "items": []
   },
   "cookieBugNotes": {
-    "count": 1,
-    "hash": "488051213a1e",
-    "items": [
-      {
-        "tag": "dsh-v0.2.2-rc.2",
-        "publishedAt": "2026-11-11T11:33:06Z",
-        "text": "修复桌面端多次启动后，因鉴权信息累积而无法启动的问题。 @turtle2099",
-        "labels": [
-          "启动/崩溃",
-          "权限/安全",
-          "资源泄漏"
-        ],
-        "explicit": true
-      }
-    ],
-    "explicitCount": 1
+    "count": 0,
+    "hash": "e3b0c44298fc",
+    "items": [],
+    "explicitCount": 0
   },
   "lastRunOk": "full"
 }

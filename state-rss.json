@@ -82,7 +82,11 @@
     "dsh:commits:da0d9842537f4ce472691d53ad9467eaa5a0b0a8",
     "site:rss-paused:20261210",
     "pipeline:harness:harness.release:b8b2aca9fe6fe187:20261211",
-    "pipeline:harness:harness.commits:c5edcbfaf1347db2:20261211"
+    "pipeline:harness:harness.commits:c5edcbfaf1347db2:20261211",
+    "pipeline:harness:harness.npm:76d393ce511fade1:20261212",
+    "pipeline:harness:harness.desktop:75ba945fb5a7c77e:20261212",
+    "pipeline:harness:harness.commits:d63fe57e3630c598:20261212",
+    "pipeline:harness:harness.desktop:86fae0803b033d2e:20261212"
   ],
-  "lastRun": "2026-12-11T18:39:46.153Z"
+  "lastRun": "2026-12-12T13:36:34.958Z"
 }

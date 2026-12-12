@@ -1,23 +1,23 @@
 {
-  "checkedAt": "2026-12-11T16:29:51.516Z",
+  "checkedAt": "2026-12-12T13:27:53.543Z",
   "feeds": {
     "win": {
-      "version": "0.2.2-rc.5",
-      "releaseDate": "2026-11-18T10:15:27.912Z"
+      "version": "0.3.0-rc.1",
+      "releaseDate": "2026-12-12T11:11:47.537Z"
     },
     "mac": {
-      "version": "0.2.2-rc.5",
-      "releaseDate": "2026-11-18T10:23:34.611Z"
+      "version": "0.3.0-rc.1",
+      "releaseDate": "2026-12-12T11:10:54.641Z"
     }
   },
   "installers": {
     "win": {
-      "lastModified": "Fri, 27 Nov 2026 03:23:51 GMT",
-      "size": 299594368
+      "lastModified": "Sat, 12 Dec 2026 12:36:29 GMT",
+      "size": 311474648
     },
     "mac": {
-      "lastModified": "Fri, 27 Nov 2026 03:23:01 GMT",
-      "size": 276235917
+      "lastModified": "Sat, 12 Dec 2026 12:37:22 GMT",
+      "size": 286438493
     }
   },
   "knownLimits": {
@@ -32,9 +32,13 @@
     ]
   },
   "desktopNotes": {
-    "releaseCount": 14,
-    "hash": "e60b19d9065f",
+    "releaseCount": 15,
+    "hash": "939e17eec08e",
     "recent": [
+      {
+        "tag": "dsh-v0.3.0-rc.1",
+        "count": 3
+      },
       {
         "tag": "dsh-v0.3.0-alpha.1",
         "count": 2
@@ -50,17 +54,22 @@
       {
         "tag": "dsh-v0.2.2-rc.4",
         "count": 1
-      },
-      {
-        "tag": "dsh-v0.2.2-rc.2",
-        "count": 4
       }
     ]
   },
   "migrationNotes": {
-    "count": 0,
-    "hash": "e3b0c44298fc",
-    "items": []
+    "count": 1,
+    "hash": "48c3ab6a7f69",
+    "items": [
+      {
+        "tag": "dsh-v0.3.0-rc.1",
+        "publishedAt": "2026-12-12T12:06:13Z",
+        "labels": [
+          "迁移/共享"
+        ],
+        "text": "优化共享会话（LiveShare）：扩大读者可参与的操作范围，提升打开分享速度，并修复观看者 Markdown 图片显示、桌面端分享者登录和断线重连问题。 @mektpoy"
+      }
+    ]
   },
   "cookieBugNotes": {
     "count": 0,

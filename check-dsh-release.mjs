@@ -10,6 +10,8 @@
 //   DRY_RUN=1      只打印，不写 state.json（本地调试用）
 
 import { readFileSync, writeFileSync, appendFileSync, existsSync } from 'node:fs';
+// 2026-12-12：数迁移指南要读 npm tarball 的 tar 头，需要 gunzip。
+import { gunzipSync } from 'node:zlib';
 
 const STATE_FILE = 'state.json';
 const UA = 'dsh-watch/1.0 (+https://github.com/user0319a/dsh-watch)';
@@ -150,6 +152,82 @@ let npmVerOk = false;
     log('[npm] 版本列表解析失败，本次不参与比对');
   } else {
     log('[npm] versions 获取失败');
+  }
+}
+
+// ---------- 2b. 迁移指南覆盖度（2026-12-12 新增） ----------
+// 为什么需要：
+//   官方发版时常出现「release notes 说"需按升级指南适配"，但包里没几篇指南」的情况：
+//     · v0.2.3-alpha.3 发布时缺 24 篇，直到 alpha.4 才补上
+//     · v0.3.0-rc.1 有 50 条破坏性变更，但 upgrade-guide 里只有 1 篇
+//   这类版本「能下载但没法安全升级」—— 只看版本号会误判成「可以升了」。
+//
+// 做法：下载 npm tarball（约 4.5 MB），读 tar 头统计 docs/upgrade-guide/<版本>/ 下的
+//   子目录数。不解压到磁盘，只遍历 512 字节的头块。
+// 成本：约 13 秒 / 4.5 MB。**只在检测到「有新版本」时才跑**，日常空转不下载。
+function countUpgradeGuides(tarBuf) {
+  const tar = gunzipSync(tarBuf);
+  const byVer = new Map();
+  let off = 0;
+  while (off + 512 <= tar.length) {
+    const name = tar.subarray(off, off + 100).toString('utf8').replace(/\0/g, '').trim();
+    if (!name) {
+      // 全零块 = 归档结束
+      let allZero = true;
+      for (let i = off; i < Math.min(off + 512, tar.length); i++) if (tar[i] !== 0) { allZero = false; break; }
+      if (allZero) break;
+      off += 512;
+      continue;
+    }
+    const sizeStr = tar.subarray(off + 124, off + 136).toString('utf8').replace(/\0/g, '').trim();
+    const size = parseInt(sizeStr, 8) || 0;
+    const m = name.match(/^package\/docs\/upgrade-guide\/(v[^/]+)\/([^/]+)\//);
+    if (m) {
+      if (!byVer.has(m[1])) byVer.set(m[1], new Set());
+      byVer.get(m[1]).add(m[2]);
+    }
+    off += 512 + Math.ceil(size / 512) * 512;
+  }
+  const out = {};
+  for (const [v, set] of byVer) out[v] = set.size;
+  return out;
+}
+
+async function fetchUpgradeGuideCounts(version) {
+  const url = `https://registry.npmjs.org/@deepseek-ai/dsh/-/dsh-${version}.tgz`;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 120000);
+  try {
+    const res = await fetch(url, {
+      headers: { 'User-Agent': UA, Accept: 'application/octet-stream' },
+      signal: ctl.signal,
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const buf = Buffer.from(await res.arrayBuffer());
+    return { counts: countUpgradeGuides(buf), bytes: buf.length };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+let guideCounts = null;
+let guideCountForLatest = null;
+if (npmVerOk && npmVersions.length > 0) {
+  const latest = npmVersions[npmVersions.length - 1];
+  try {
+    const { counts, bytes } = await fetchUpgradeGuideCounts(latest);
+    guideCounts = counts;
+    guideCountForLatest = counts[`v${latest}`] ?? 0;
+    const dirsInPkg = Object.keys(counts).length;
+    log(
+      `[guide] ${latest} 的迁移指南: ${guideCountForLatest} 篇` +
+        `（包内共 ${dirsInPkg} 个版本目录，tarball ${(bytes / 1048576).toFixed(1)} MB）`
+    );
+    if (guideCountForLatest <= 3) {
+      log(`[guide] ⚠️ ${latest} 的迁移指南只有 ${guideCountForLatest} 篇 —— 可能「说需要适配却没给文档」，升级前务必核对 release notes`);
+    }
+  } catch (e) {
+    log(`[guide] 获取迁移指南失败: ${e.message}（不影响其余检测）`);
   }
 }
 
@@ -354,28 +432,85 @@ if (prev) {
 //   完全无法区分 —— 前者是正常状态，后者才是故障。用同一个条件判两件事，必然误报。
 //
 // 现在的判据（双源一致性 + 第三方参照）：
-//  ① npm 的 alpha tag 与 GitHub 最新 release tag 本应一致（去掉 `dsh-v` 前缀）。
+//  ① npm 的【最新通道版本】与 GitHub 最新 release tag 本应一致（去掉 `dsh-v` 前缀）。
+//     🔴 2026-12-12 修正：原来只比 `alpha` 标签，12-12 官方把 `next` 指向 0.3.0-rc.1
+//     而 `alpha` 仍停在 0.3.0-alpha.1 —— 于是判成「不一致，某一方是旧数据」，误报。
+//     正确做法：alpha / next / latest 三个通道取版本最高的那个来比，
+//     因为「最新 release」对应的是「最新通道」，不是某个固定标签。
 //  ② 两者都要与第三方 RSS 的最新版本对齐 —— 这一条专治「两源同时变旧」：
 //     12-05 #159 时 npm 与 GitHub 都停在 alpha.3，只因 RSS 已到 alpha.4 才暴露出问题。
 //  ③ RSS 拉不到时只跳过 ②，不影响 ①，也不单独告警（避免第三方站故障造成误报）。
 const stale = [];
-let npmAlpha = null;
+let npmAlpha = null; // 保留变量名以兼容后续引用；语义已变为「npm 最新通道版本」
 let ghTag = null;
 
-if (npmOk && ghOk && npmTags && npmTags.alpha && ghLatestTag) {
-  npmAlpha = String(npmTags.alpha).trim();
+// 通道取值：忽略空值与 'undefined'，取 semver 最高者
+// semver 比较（数字段优先，预发布：正式 > rc > alpha）
+const semverCmp = (a, b) => {
+  const rank = (v) => {
+    const [core, pre] = String(v).split('-');
+    const [x, y, z] = core.split('.').map(Number);
+    let pr = 3;
+    let pn = 0;
+    if (pre) {
+      const [n, k] = pre.split('.');
+      pr = n === 'rc' ? 2 : 1;
+      pn = Number(k) || 0;
+    }
+    return [x || 0, y || 0, z || 0, pr, pn];
+  };
+  const ra = rank(a);
+  const rb = rank(b);
+  for (let i = 0; i < ra.length; i++) if (ra[i] !== rb[i]) return ra[i] - rb[i];
+  return 0;
+};
+
+function pickNewestTag(tags) {
+  if (!tags) return null;
+  const vals = ['alpha', 'next', 'latest']
+    .map((k) => tags[k])
+    .filter((v) => v && typeof v === 'string')
+    .map((v) => v.trim());
+  if (vals.length === 0) return null;
+  return vals.reduce((best, v) => (semverCmp(v, best) > 0 ? v : best), vals[0]);
+}
+
+if (npmOk && ghOk && npmTags && ghLatestTag) {
+  npmAlpha = pickNewestTag(npmTags);
   ghTag = String(ghLatestTag).trim().replace(/^dsh-v?/i, '');
-  if (npmAlpha !== ghTag) {
+  if (npmAlpha !== null && npmAlpha !== ghTag) {
+    const all = ['alpha', 'next', 'latest']
+      .map((k) => `${k}=${npmTags[k] ?? '—'}`)
+      .join(' ');
     stale.push(
-      `npm alpha tag（${npmAlpha}）与 GitHub 最新 release（${ghTag}）不一致，可能某一方是旧数据`
+      `npm 最新通道版本（${npmAlpha}，各通道 ${all}）与 GitHub 最新 release（${ghTag}）不一致，可能某一方是旧数据`
     );
+  }
+} else {
+  // 退回旧的 alpha-only 口径，保证在拿不到完整 tags 时仍能做基本比对
+  if (npmOk && ghOk && npmTags && npmTags.alpha && ghLatestTag) {
+    npmAlpha = String(npmTags.alpha).trim();
+    ghTag = String(ghLatestTag).trim().replace(/^dsh-v?/i, '');
+    if (npmAlpha !== ghTag) {
+      stale.push(
+        `npm alpha tag（${npmAlpha}）与 GitHub 最新 release（${ghTag}）不一致，可能某一方是旧数据`
+      );
+    }
   }
 }
 
-// ② 与第三方源交叉验证：npm/GitHub 都落后于 RSS ⇒ 几乎可以确定是前两源拿到了旧快照
+// ② 与第三方源交叉验证：只有【第三方更新、前两源落后】才告警
+//
+// 🔴 2026-12-12 修正：原判据是「不相等就告警」，方向反了。
+//   12-10 起第三方站点 deepseek-watch.pages.dev 公告「RSS 暂停更新」，
+//   于是 RSS 停在 0.3.0-alpha.1，而 npm/GitHub 已到 0.3.0-rc.1 ——
+//   原判据把这判成「前两源疑似旧快照」，连续误报。
+//   ⚠️ 正确语义：**只有在第三方比前两源更新时**，才说明前两源落后。
+//   第三方比前两源旧 = 第三方停更/滞后，那是它的问题，不该污染我们的结论。
+
 if (rssOk && rssLatest) {
-  const behindNpm = npmAlpha && npmAlpha !== rssLatest;
-  const behindGh = ghTag && ghTag !== rssLatest;
+  const behindNpm = npmAlpha && semverCmp(rssLatest, npmAlpha) > 0;
+  const behindGh = ghTag && semverCmp(rssLatest, ghTag) > 0;
   if (behindNpm || behindGh) {
     const which = [];
     if (behindNpm) which.push(`npm=${npmAlpha}`);
@@ -383,6 +518,9 @@ if (rssOk && rssLatest) {
     stale.push(
       `第三方源已到 ${rssLatest}，但 ${which.join(' / ')} 仍是旧版 —— 前两源疑似拿到旧快照`
     );
+  } else if (npmAlpha && semverCmp(npmAlpha, rssLatest) > 0) {
+    // 第三方反而更旧：它停更了，只记日志不告警。
+    log(`[rss] 第三方源(${rssLatest})落后于 npm(${npmAlpha})，判定为第三方停更，不告警`);
   }
 }
 
@@ -503,6 +641,10 @@ setOutput('latest_alpha', latestAlpha || '');
 setOutput('latest_next', latestNext || '');
 setOutput('latest_stable', latestAny || '');
 setOutput('changes', changes.join(' | ').replace(/\n/g, ' '));
+// 2026-12-12：迁移指南覆盖度。GuideCount 供 Issue 正文与日志展示；
+// 值 < 0 表示「没取到」，不是「0 篇」，区分开避免误读。
+setOutput('guide_count', guideCountForLatest === null ? '-1' : String(guideCountForLatest));
+setOutput('guide_version', npmVerOk && npmVersions.length > 0 ? npmVersions[npmVersions.length - 1] : '');
 
 log('');
 log(`[output] notify_version = ${notifyVersion}（来源：${changeVersion ? '本次变化' : '通道最新值'}）`);

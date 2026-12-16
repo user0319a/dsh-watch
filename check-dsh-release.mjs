@@ -586,7 +586,13 @@ if (process.env.DRY_RUN === '1') {
 
 /** 从变化文本中提取版本号，返回本次涉及的【最高】版本（semver 比较）。 */
 function pickVersionFromChanges(lines) {
-  const re = /\b(\d+\.\d+\.\d+(?:-[a-z]+\.\d+)?)\b/g;
+  // 🔴 2026-12-16 修复：负向前瞻 `(?!-(?:\d))` —— 排除「被截断的版本片段」
+  //   事故：分支名 `worktree-sync-release-dsh-0.3.0-0.3.0-rc.3-to-main` 里
+  //         旧正则同时匹配出 `0.3.0` 和 `0.3.0-rc.3` 两个值；
+  //         而 rank() 把「无预发布的 0.3.0」判得比「0.3.0-rc.3」更高 →
+  //         notify_version 取到错误的 `0.3.0`，Issue 标题变成 `0.3.0🧠🆕`。
+  //   `(?!-(?:\d))` 的含义：后面若是「-数字」（另一个版本号的开始），则弃用该匹配。
+  const re = /\b(\d+\.\d+\.\d+(?:-[a-z]+\.\d+)?)\b(?!-(?:\d))/g;
   const found = [];
   for (const line of lines) {
     // 「A -> B」形式：优先取箭头右侧的 B（目标版本）

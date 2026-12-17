@@ -1,23 +1,23 @@
 {
-  "checkedAt": "2026-12-17T07:22:19.244Z",
+  "checkedAt": "2026-12-17T16:40:54.893Z",
   "feeds": {
     "win": {
-      "version": "0.3.0-rc.3",
-      "releaseDate": "2026-12-16T08:01:24.321Z"
+      "version": "0.3.0-rc.4",
+      "releaseDate": "2026-12-17T12:00:43.452Z"
     },
     "mac": {
-      "version": "0.3.0-rc.3",
-      "releaseDate": "2026-12-16T08:24:39.467Z"
+      "version": "0.3.0-rc.4",
+      "releaseDate": "2026-12-17T12:11:02.519Z"
     }
   },
   "installers": {
     "win": {
-      "lastModified": "Wed, 16 Dec 2026 09:30:11 GMT",
-      "size": 312768240
+      "lastModified": "Thu, 17 Dec 2026 13:05:48 GMT",
+      "size": 312770288
     },
     "mac": {
-      "lastModified": "Wed, 16 Dec 2026 09:34:21 GMT",
-      "size": 287408636
+      "lastModified": "Thu, 17 Dec 2026 13:08:59 GMT",
+      "size": 287456312
     }
   },
   "knownLimits": {
@@ -77,5 +77,5 @@
     "items": [],
     "explicitCount": 0
   },
-  "lastRunOk": "full"
+  "lastRunOk": "partial"
 }

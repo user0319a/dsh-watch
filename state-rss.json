@@ -101,7 +101,12 @@
     "pipeline:harness:harness.desktop:48943bf4c3f5dc1f:20261216",
     "pipeline:harness:harness.commits:495c170bfdad599d:20261216",
     "pipeline:harness:harness.release:beae03bbe8d31acb:20261216",
-    "pipeline:docs:docs.pages:634c306f8b7f1479:20261216"
+    "pipeline:docs:docs.pages:634c306f8b7f1479:20261216",
+    "pipeline:harness:harness.desktop:9b12de1df8adfad9:20261217",
+    "pipeline:harness:harness.desktop:cd7a681e30863f07:20261217",
+    "pipeline:harness:harness.commits:dd4144ddf50de139:20261217",
+    "pipeline:harness:harness.release:31c8d2c33d7adfd3:20261217",
+    "pipeline:docs:docs.pages:4ef7b083c3599ddd:20261217"
   ],
-  "lastRun": "2026-12-17T08:50:31.270Z"
+  "lastRun": "2026-12-17T16:54:59.782Z"
 }

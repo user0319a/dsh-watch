@@ -1,8 +1,8 @@
 {
-  "checkedAt": "2026-12-18T06:39:34.630Z",
+  "checkedAt": "2026-12-18T13:56:31.496Z",
   "npmTags": {
     "alpha": "0.3.0-alpha.1",
-    "latest": "0.3.0-rc.3",
+    "latest": "0.3.0-rc.4",
     "next": "0.3.0-rc.4"
   },
   "npmVersionCount": 55,

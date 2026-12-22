@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-21T19:50:04.663Z",
+  "checkedAt": "2026-12-22T07:35:53.806Z",
   "npmTags": {
     "alpha": "0.3.0-alpha.1",
     "latest": "0.3.0-rc.4",
@@ -12,5 +12,5 @@
   "ghReleaseCount": 50,
   "ghMasterSha": "9e7a0955",
   "ghMasterMsg": "Merge pull request #10732 from deepseek-harness/worktree-sync-release-dsh-0.3.0-0.3.0-rc.4-to-master",
-  "lastRunOk": "full"
+  "lastRunOk": "partial"
 }

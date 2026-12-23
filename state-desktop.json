@@ -1,40 +1,44 @@
 {
-  "checkedAt": "2026-12-23T07:20:10.044Z",
+  "checkedAt": "2026-12-23T17:25:15.222Z",
   "feeds": {
     "win": {
-      "version": "0.3.0-rc.4",
-      "releaseDate": "2026-12-17T12:00:43.452Z"
+      "version": "0.3.0-rc.5",
+      "releaseDate": "2026-12-23T08:50:19.803Z"
     },
     "mac": {
-      "version": "0.3.0-rc.4",
-      "releaseDate": "2026-12-17T12:11:02.519Z"
+      "version": "0.3.0-rc.5",
+      "releaseDate": "2026-12-23T09:01:30.976Z"
     }
   },
   "installers": {
     "win": {
-      "lastModified": "Thu, 17 Dec 2026 13:05:48 GMT",
-      "size": 312770288
+      "lastModified": "Wed, 23 Dec 2026 09:10:58 GMT",
+      "size": 312752944
     },
     "mac": {
-      "lastModified": "Thu, 17 Dec 2026 13:08:59 GMT",
-      "size": 287456312
+      "lastModified": "Wed, 23 Dec 2026 09:34:19 GMT",
+      "size": 287671719
     }
   },
   "knownLimits": {
     "count": 5,
-    "hash": "b23c3e567113",
+    "hash": "c240ec978ffe",
     "items": [
       "账号登录尚未接入；登录按钮禁用。Windows 材质效果仍需平台验证。",
       "发布签名、公证、更新托管和跨上一版本的已安装产物验证需要生产发布环境。",
       "依赖的生命周期脚本遵循 pnpm 的构建权限；Desktop 不提供单独的审批对话框。",
       "桌面壳与 CLI dsh 共享 `$DSH_HOME` 下的会话、设置、凭据、工作区和存储，但可执行包、插件激活和锁文件彼此隔离。",
-      "在 Electron win32-arm64 宿主上，未打包启动现在可以成功，但载荷仍为 x64：`packages/skill/tool-workspace-dependencies/src/index.ts` 的架构校验会把载荷记录的架构与宿主 `process.arch` 比较，因此 `load_workspace_dependencies` 工具仍可能拒绝 primary runtime。"
+      "Windows 的 x64 和 ARM64 安装包各自跟随对应架构的更新源。在 ARM64 设备上，已安装的 x64 应用继续接收 x64 更新。切换架构需要手动安装 ARM64 版本。"
     ]
   },
   "desktopNotes": {
-    "releaseCount": 15,
-    "hash": "939e17eec08e",
+    "releaseCount": 16,
+    "hash": "8dcdc11308d4",
     "recent": [
+      {
+        "tag": "dsh-v0.4.0-alpha.1",
+        "count": 6
+      },
       {
         "tag": "dsh-v0.3.0-rc.1",
         "count": 3
@@ -50,17 +54,30 @@
       {
         "tag": "dsh-v0.2.3-alpha.3",
         "count": 1
-      },
-      {
-        "tag": "dsh-v0.2.2-rc.4",
-        "count": 1
       }
     ]
   },
   "migrationNotes": {
-    "count": 1,
-    "hash": "48c3ab6a7f69",
+    "count": 3,
+    "hash": "79befed63f36",
     "items": [
+      {
+        "tag": "dsh-v0.4.0-alpha.1",
+        "publishedAt": "2026-12-23T13:50:08Z",
+        "labels": [
+          "插件"
+        ],
+        "text": "修复桌面端在插件保持长连接时更新重启超时的问题，确认弹窗会提示将被中断的会话和后台任务。 @winewill"
+      },
+      {
+        "tag": "dsh-v0.4.0-alpha.1",
+        "publishedAt": "2026-12-23T13:50:08Z",
+        "labels": [
+          "迁移/共享",
+          "凭据共享"
+        ],
+        "text": "桌面端凭据文件无效时支持查看原因并重置，迁移方式见升级指南。 @LegGasai"
+      },
       {
         "tag": "dsh-v0.3.0-rc.1",
         "publishedAt": "2026-12-12T12:06:13Z",
@@ -72,10 +89,20 @@
     ]
   },
   "cookieBugNotes": {
-    "count": 0,
-    "hash": "e3b0c44298fc",
-    "items": [],
-    "explicitCount": 0
+    "count": 1,
+    "hash": "168f41c9d84c",
+    "items": [
+      {
+        "tag": "dsh-v0.4.0-alpha.1",
+        "publishedAt": "2026-12-23T13:50:08Z",
+        "text": "修复桌面端可能丢失更新渠道订阅的问题。 @winewill",
+        "labels": [
+          "数据安全"
+        ],
+        "explicit": true
+      }
+    ],
+    "explicitCount": 1
   },
   "lastRunOk": "full"
 }

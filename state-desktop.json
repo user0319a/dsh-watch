@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-24T17:19:55.197Z",
+  "checkedAt": "2026-12-25T07:43:40.002Z",
   "feeds": {
     "win": {
       "version": "0.3.0-rc.5",
@@ -104,5 +104,5 @@
     ],
     "explicitCount": 1
   },
-  "lastRunOk": "partial"
+  "lastRunOk": "full"
 }

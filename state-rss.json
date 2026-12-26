@@ -114,7 +114,9 @@
     "pipeline:harness:harness.desktop:25ecf40c322a05ab:20261223",
     "pipeline:harness:harness.desktop:6eff9ff5052be3d5:20261223",
     "pipeline:docs:docs.pages:28ec3e706935b6dc:20261225",
-    "pipeline:docs:docs.pages:9a4b793aab974465:20261225"
+    "pipeline:docs:docs.pages:9a4b793aab974465:20261225",
+    "pipeline:harness:harness.release:ca2cd2b883743d0c:20261226",
+    "pipeline:harness:harness.commits:2dc1087a80913991:20261226"
   ],
-  "lastRun": "2026-12-25T17:23:24.898Z"
+  "lastRun": "2026-12-26T07:41:37.133Z"
 }

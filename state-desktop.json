@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-26T07:42:16.374Z",
+  "checkedAt": "2026-12-26T16:28:37.751Z",
   "feeds": {
     "win": {
       "version": "0.3.0-rc.5",
@@ -32,9 +32,13 @@
     ]
   },
   "desktopNotes": {
-    "releaseCount": 16,
-    "hash": "8dcdc11308d4",
+    "releaseCount": 17,
+    "hash": "d08be6cfa57d",
     "recent": [
+      {
+        "tag": "dsh-v0.4.0-rc.1",
+        "count": 6
+      },
       {
         "tag": "dsh-v0.4.0-alpha.1",
         "count": 6
@@ -50,28 +54,24 @@
       {
         "tag": "dsh-v0.2.3-alpha.4",
         "count": 2
-      },
-      {
-        "tag": "dsh-v0.2.3-alpha.3",
-        "count": 1
       }
     ]
   },
   "migrationNotes": {
     "count": 3,
-    "hash": "79befed63f36",
+    "hash": "dae2f3039199",
     "items": [
       {
-        "tag": "dsh-v0.4.0-alpha.1",
-        "publishedAt": "2026-12-23T13:50:08Z",
+        "tag": "dsh-v0.4.0-rc.1",
+        "publishedAt": "2026-12-26T16:14:27Z",
         "labels": [
           "插件"
         ],
         "text": "修复桌面端在插件保持长连接时更新重启超时的问题，确认弹窗会提示将被中断的会话和后台任务。 @winewill"
       },
       {
-        "tag": "dsh-v0.4.0-alpha.1",
-        "publishedAt": "2026-12-23T13:50:08Z",
+        "tag": "dsh-v0.4.0-rc.1",
+        "publishedAt": "2026-12-26T16:14:27Z",
         "labels": [
           "迁移/共享",
           "凭据共享"
@@ -90,11 +90,11 @@
   },
   "cookieBugNotes": {
     "count": 1,
-    "hash": "168f41c9d84c",
+    "hash": "b8f88693ffc5",
     "items": [
       {
-        "tag": "dsh-v0.4.0-alpha.1",
-        "publishedAt": "2026-12-23T13:50:08Z",
+        "tag": "dsh-v0.4.0-rc.1",
+        "publishedAt": "2026-12-26T16:14:27Z",
         "text": "修复桌面端可能丢失更新渠道订阅的问题。 @winewill",
         "labels": [
           "数据安全"

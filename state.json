@@ -1,16 +1,16 @@
 {
-  "checkedAt": "2026-12-26T07:43:05.129Z",
+  "checkedAt": "2026-12-27T07:18:18.017Z",
   "npmTags": {
-    "latest": "0.3.0-rc.4",
-    "next": "0.3.0-rc.5",
-    "alpha": "0.4.0-alpha.2"
+    "latest": "0.3.0-rc.5",
+    "alpha": "0.4.0-alpha.3",
+    "next": "0.4.0-rc.1"
   },
-  "npmVersionCount": 58,
-  "npmLatest": "0.4.0-alpha.2",
-  "ghLatestTag": "dsh-v0.4.0-alpha.2",
-  "ghLatestAt": "2026-12-26T07:14:45Z",
-  "ghReleaseCount": 53,
-  "ghMasterSha": "22f5e5ba",
-  "ghMasterMsg": "perf(ui-session-panel): stop docking selectors from searching the whole transcript  (#11198)",
+  "npmVersionCount": 60,
+  "npmLatest": "0.4.0-rc.1",
+  "ghLatestTag": "dsh-v0.4.0-rc.1",
+  "ghLatestAt": "2026-12-26T16:14:27Z",
+  "ghReleaseCount": 55,
+  "ghMasterSha": "a27af8b2",
+  "ghMasterMsg": "Merge pull request #11261 from deepseek-harness/update_welcome_version",
   "lastRunOk": "full"
 }
